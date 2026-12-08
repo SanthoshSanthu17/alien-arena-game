@@ -1,0 +1,182 @@
+import { cards, type Card, type Stat } from "../data/cards";
+
+export type Mode = "classic" | "arena";
+export type Difficulty = "easy" | "medium" | "hard";
+export interface CardInstance { instanceId: string; cardId: string }
+export interface PlayerState {
+  id: "player" | "opponent";
+  name: string;
+  deck: CardInstance[];
+  health: number;
+  energy: number;
+}
+export interface GameState {
+  id: string;
+  startedAt: number;
+  mode: Mode;
+  difficulty: Difficulty;
+  round: number;
+  currentPlayer: "player" | "opponent";
+  players: [PlayerState, PlayerState];
+  pot: CardInstance[];
+  status: "playing" | "finished";
+  winner: "player" | "opponent" | "draw" | null;
+  log: string[];
+  rngState: number;
+}
+export interface RoundResult {
+  state: GameState;
+  winner: "player" | "opponent" | "tie";
+  playerValue: number;
+  opponentValue: number;
+  damage: number;
+  message: string;
+}
+
+const byId = new Map(cards.map((card) => [card.id, card]));
+export function getCard(cardId: string): Card {
+  const card = byId.get(cardId);
+  if (!card) throw new Error(`Unknown card: ${cardId}`);
+  return card;
+}
+export function nextRandom(state: number): [number, number] {
+  const next = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+  return [next / 4294967296, next];
+}
+export function shuffled<T>(values: T[], seed: number): [T[], number] {
+  const result = [...values];
+  let rngState = seed >>> 0;
+  for (let i = result.length - 1; i > 0; i--) {
+    const [random, next] = nextRandom(rngState);
+    rngState = next;
+    const j = Math.floor(random * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return [result, rngState];
+}
+function makeInstances(cardIds: string[], prefix: string): CardInstance[] {
+  return cardIds.map((cardId, index) => ({ instanceId: `${prefix}-${index}-${cardId}`, cardId }));
+}
+export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now(), deckIds?: string[]): GameState {
+  const [allIds, firstRngState] = shuffled(cards.map((card) => card.id), seed);
+  const half = Math.floor(allIds.length / 2);
+  const [customDeck, rngState] = mode === "arena" && deckIds?.length === 26
+    ? shuffled(deckIds, firstRngState)
+    : [allIds.slice(0, half), firstRngState];
+  const p1 = mode === "classic" ? allIds.slice(0, half) : customDeck;
+  const p2 = mode === "classic" ? allIds.slice(half) : allIds.slice(half);
+  return {
+    id: `match-${seed.toString(36)}`, startedAt: seed, mode, difficulty, round: 1, currentPlayer: "player",
+    players: [
+      { id: "player", name: "You", deck: makeInstances(p1, "p"), health: 100, energy: 3 },
+      { id: "opponent", name: "CPU", deck: makeInstances(p2, "c"), health: 100, energy: 3 },
+    ],
+    pot: [], status: "playing", winner: null, log: ["Match ready. Choose a stat to begin."], rngState,
+  };
+}
+export function compareValues(playerValue: number, opponentValue: number, stat: Stat): "player" | "opponent" | "tie" {
+  if (playerValue === opponentValue) return "tie";
+  if (stat === "rank") return playerValue < opponentValue ? "player" : "opponent";
+  return playerValue > opponentValue ? "player" : "opponent";
+}
+export function playRound(
+  original: GameState, stat: Stat, options: { playerAbility?: boolean; opponentAbility?: boolean } = {},
+): RoundResult {
+  if (original.status !== "playing") throw new Error("This match has already ended.");
+  const state: GameState = structuredClone(original);
+  const [player, opponent] = state.players;
+  if (!player.deck.length || !opponent.deck.length) return finishEmptyDeck(state);
+  const playerCard = getCard(player.deck[0].cardId);
+  const opponentCard = getCard(opponent.deck[0].cardId);
+  let pValue = stat === "rank" ? playerCard.rank : playerCard[stat];
+  let oValue = stat === "rank" ? opponentCard.rank : opponentCard[stat];
+  let playerGuard = false;
+  let opponentGuard = false;
+
+  if (state.mode === "arena") {
+    player.energy = Math.min(5, player.energy + 1);
+    opponent.energy = Math.min(5, opponent.energy + 1);
+    const advantage = elementAdvantage(playerCard.element, opponentCard.element);
+    if (advantage === "player") pValue += stat === "rank" ? -5 : 5;
+    if (advantage === "opponent") oValue += stat === "rank" ? -5 : 5;
+    if (options.playerAbility && player.energy >= playerCard.ability.cost) {
+      player.energy -= playerCard.ability.cost;
+      if (playerCard.ability.effect === "boost") pValue += stat === "rank" ? -12 : 12;
+      if (playerCard.ability.effect === "guard") playerGuard = true;
+      if (playerCard.ability.effect === "drain") opponent.energy = Math.max(0, opponent.energy - 1);
+    }
+    if (options.opponentAbility && opponent.energy >= opponentCard.ability.cost) {
+      opponent.energy -= opponentCard.ability.cost;
+      if (opponentCard.ability.effect === "boost") oValue += stat === "rank" ? -12 : 12;
+      if (opponentCard.ability.effect === "guard") opponentGuard = true;
+      if (opponentCard.ability.effect === "drain") player.energy = Math.max(0, player.energy - 1);
+    }
+  }
+
+  const winner = compareValues(pValue, oValue, stat);
+  const damage = winner === "player" ? (opponentGuard ? 4 : 10) : winner === "opponent" ? (playerGuard ? 4 : 10) : 0;
+  const pInstance = player.deck.shift()!;
+  const oInstance = opponent.deck.shift()!;
+  let message: string;
+  if (winner === "tie") {
+    state.pot.push(pInstance, oInstance);
+    message = `Tie: ${pValue} to ${oValue}. Both cards enter the pot.`;
+  } else {
+    const winnerState = winner === "player" ? player : opponent;
+    const loserState = winner === "player" ? opponent : player;
+    const won = [pInstance, oInstance, ...state.pot];
+    winnerState.deck.push(...won);
+    state.pot = [];
+    if (state.mode === "arena") loserState.health = Math.max(0, loserState.health - damage);
+    message = `${winnerState.name} wins ${pValue} to ${oValue}${state.mode === "arena" ? ` and deals ${damage} damage` : ""}.`;
+  }
+  state.round++;
+  state.log.unshift(`Round ${state.round - 1}: ${message}`);
+  state.log = state.log.slice(0, 30);
+  state.currentPlayer = winner === "opponent" ? "opponent" : "player";
+  const result: RoundResult = { state, winner, playerValue: pValue, opponentValue: oValue, damage, message };
+  return applyEndConditions(result);
+}
+export function elementAdvantage(a: string, b: string): "player" | "opponent" | "none" {
+  const beats: Record<string, string> = { Plasma: "Frost", Frost: "Terra", Terra: "Volt", Volt: "Tide", Tide: "Plasma", Cosmic: "Cosmic" };
+  if (a !== b && beats[a] === b) return "player";
+  if (a !== b && beats[b] === a) return "opponent";
+  return "none";
+}
+function applyEndConditions(result: RoundResult): RoundResult {
+  const state = result.state;
+  const [p, o] = state.players;
+  if (p.health <= 0 || o.health <= 0) return setWinner(result, p.health <= 0 && o.health <= 0 ? "draw" : p.health <= 0 ? "opponent" : "player");
+  if (!p.deck.length && !o.deck.length) return setWinner(result, "draw");
+  if (!p.deck.length) return setWinner(result, "opponent");
+  if (!o.deck.length) return setWinner(result, "player");
+  if (state.round > 500) return setWinner(result, "draw");
+  return result;
+}
+function setWinner(result: RoundResult, winner: "player" | "opponent" | "draw"): RoundResult {
+  result.state.status = "finished";
+  result.state.winner = winner;
+  result.state.log.unshift(winner === "draw" ? "The match ends in a draw." : `${winner === "player" ? "You" : "CPU"} win the match.`);
+  return result;
+}
+function finishEmptyDeck(state: GameState): RoundResult {
+  const [p, o] = state.players;
+  const winner = p.deck.length === o.deck.length ? "draw" : p.deck.length ? "player" : "opponent";
+  state.status = "finished";
+  state.winner = winner;
+  return { state, winner: "tie", playerValue: 0, opponentValue: 0, damage: 0, message: "Match ended because a deck was empty." };
+}
+export function chooseAiStat(cardId: string, difficulty: Difficulty, seed: number): [Stat, number] {
+  const card = getCard(cardId);
+  if (difficulty === "easy") {
+    const [value, next] = nextRandom(seed);
+    return [["rank", "height", "weight", "speed", "power", "intelligence", "defense"][Math.floor(value * 7)] as Stat, next];
+  }
+  const values = (["rank", "height", "weight", "speed", "power", "intelligence", "defense"] as Stat[])
+    .map((stat) => ({ stat, value: stat === "rank" ? 53 - card.rank : card[stat] }));
+  values.sort((a, b) => b.value - a.value);
+  if (difficulty === "medium") return [values[0].stat, seed];
+  const top = values.slice(0, 2);
+  const [random, next] = nextRandom(seed);
+  return [top[Math.floor(random * top.length)].stat, next];
+}
