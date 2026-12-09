@@ -13,7 +13,7 @@ export interface OnlineState {
 }
 
 const INITIAL: OnlineState = { phase: "lobby", code: "", yourName: "", theirName: "", view: null, reveal: null, notice: "" };
-const REVEAL_MS = 1800;
+const REVEAL_MS = 2500;
 
 export const serverUrl = () => {
   const configured = import.meta.env.VITE_SERVER_URL as string | undefined;

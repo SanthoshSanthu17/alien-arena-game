@@ -1,4 +1,4 @@
-export type SoundCue = "select" | "reveal" | "tie" | "victory" | "defeat" | "reward";
+export type SoundCue = "select" | "reveal" | "tie" | "victory" | "defeat" | "reward" | "powerup";
 
 const notes: Record<SoundCue, { frequencies: number[]; duration: number }> = {
   select: { frequencies: [540, 810], duration: 0.13 },
@@ -7,6 +7,7 @@ const notes: Record<SoundCue, { frequencies: number[]; duration: number }> = {
   victory: { frequencies: [520, 660, 880], duration: 0.4 },
   defeat: { frequencies: [300, 220], duration: 0.32 },
   reward: { frequencies: [620, 830, 1040], duration: 0.32 },
+  powerup: { frequencies: [220, 330, 440, 660, 880], duration: 0.45 },
 };
 
 let sharedContext: AudioContext | null = null;

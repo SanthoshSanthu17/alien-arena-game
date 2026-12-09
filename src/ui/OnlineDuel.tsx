@@ -1,9 +1,10 @@
 import { useState, type ComponentType } from "react";
-import { ArrowLeft, ArrowRight, Copy, Crown, Info, LockKeyhole, Shield, Swords, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Info, LockKeyhole, Zap } from "lucide-react";
 import { stats, statLabels, type Card, type Stat } from "../data/cards";
 import { getCard } from "../game/rules";
 import { ROOM_CODE_PATTERN } from "../online/protocol";
 import { useOnline } from "../online/useOnline";
+import { OmnitrixEmblem } from "./OmnitrixEmblem";
 
 type CardView = ComponentType<{ card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }>;
 
@@ -34,7 +35,7 @@ export function OnlineDuel({ AlienCard, onBack }: { AlienCard: CardView; onBack:
         <div className="turn-banner" aria-live="polite"><span className={view.yourTurn ? "turn-dot" : "turn-dot cpu"} />{done ? "MATCH COMPLETE" : reveal ? "REVEALING" : view.yourTurn ? "YOUR TURN — SELECT A STAT" : `WAITING FOR ${state.theirName.toUpperCase()}`}</div>
         {reveal && <div className="result-banner" role="status">{banner}</div>}
         {done && <div className="online-end">
-          <div className={`result-emblem ${view.winner === "you" ? "victory" : view.winner === "draw" ? "draw" : ""}`}>{view.winner === "you" ? <Crown size={30} /> : view.winner === "draw" ? <Swords size={28} /> : <Shield size={30} />}</div>
+          <div className="result-emblem"><OmnitrixEmblem tone={view.winner === "you" ? "green" : view.winner === "draw" ? "hazard" : "red"} /></div>
           <h2>{view.winner === "you" ? "Victory." : view.winner === "draw" ? "Stalemate." : "Defeated."}</h2>
           {state.notice && <p>{state.notice}</p>}
           <button className="button button-primary" onClick={exit}>RETURN TO HUB <ArrowRight size={15} /></button>
@@ -51,7 +52,7 @@ export function OnlineDuel({ AlienCard, onBack }: { AlienCard: CardView; onBack:
   const copy = () => navigator.clipboard?.writeText(state.code).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   return <main className="shell subpage">
     <header className="page-header"><button className="back-link" onClick={exit}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">PRIVATE ROOM · TWO PLAYER</p><h1>Online duel</h1></header>
-    <div className="online-layout"><div className="online-art"><div className="setup-orbit" /><div className="setup-core"><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></div><span>OPEN CHANNEL</span></div>
+    <div className="online-layout"><div className="online-art"><div className="setup-core"><OmnitrixEmblem /></div><span>OPEN CHANNEL</span></div>
       <section className="online-panel">
         {state.notice && <div className="connection-alert"><Info size={17} /><span><small>{state.notice}</small></span></div>}
         {waiting ? <div className="online-actions">

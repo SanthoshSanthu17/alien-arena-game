@@ -7,6 +7,7 @@ import {
 import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
 import { IntroSplash } from "./IntroSplash";
+import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { OnlineDuel } from "./OnlineDuel";
 import { cards, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
@@ -22,6 +23,7 @@ const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
 const deckKey = "alien-arena-deck";
 const tutorialCompleteKey = "alien-arena-tutorial-complete";
+const REVEAL_MS = 2500;
 const initialDeck = cards.slice(0, 26).map((card) => card.id);
 
 function entryScreen(): Screen {
@@ -95,14 +97,13 @@ function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
 }
 function AlienCard({ card, hidden = false, compact = false, selectedStat }: { card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }) {
   if (!card || hidden) return <div className={`alien-card card-back ${compact ? "card-compact" : ""}`} aria-label="Hidden opponent card">
-    <div className="back-emblem"><span className="back-ring" /><span className="back-core"><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></span></div>
-    <span className="back-label">UNKNOWN SIGNAL</span>
+    <div className="back-emblem"><OmnitrixEmblem /></div>
+    
   </div>;
   return <article className={`alien-card rarity-${card.rarity.toLowerCase()} ${compact ? "card-compact" : ""}`}>
     <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span><span className="rarity-label">{card.rarity}</span></div>
     <IconMark card={card} />
     <div className="card-name">{card.name}</div>
-    <div className="card-element">{card.element} <span aria-hidden="true">◇</span></div>
     <div className="card-stats">
       {stats.map((stat) => <div key={stat} className={`mini-stat ${selectedStat === stat ? "stat-selected" : ""}`}>
         <span>{statLabels[stat]}</span><b>{stat === "rank" ? card.rank : card[stat]}</b>
@@ -213,9 +214,9 @@ function App() {
       window.setTimeout(() => {
         setRevealed(false);
         if (current.status === "playing" && current.currentPlayer === "opponent") window.setTimeout(tick, 420);
-      }, 1100);
+      }, REVEAL_MS);
     };
-    window.setTimeout(tick, 520);
+    window.setTimeout(tick, REVEAL_MS + 420);
   }, [settings.sound, settings.volume]);
 
   const startGame = (continueSaved = false) => {
@@ -253,7 +254,7 @@ function App() {
         setSavedGame(result.state);
         if (result.state.currentPlayer === "opponent") performAi(result.state);
       }
-      window.setTimeout(() => setRevealed(false), 1200);
+      window.setTimeout(() => setRevealed(false), REVEAL_MS);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "That move could not be played.");
     }
@@ -273,17 +274,17 @@ function App() {
   };
   const setScreenWithNav = (next: Screen) => { setMessage(""); setScreen(next); };
   const home = () => <main className="shell">
-    <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
+    <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><OmnitrixEmblem /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
       <div className="topbar-right"><span className="online-indicator"><i /> OFFLINE READY</span><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
     </header>
     <section className="hero">
-      <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1><span>Choose your next evolution</span></h1>
+      <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1>Choose your next evolution</h1>
         <p className="hero-description">Build your roster. Read the field. Turn the tide of battle.</p>
         <div className="hero-actions"><button className="button button-primary" onClick={() => setScreenWithNav("play")}><Play size={16} fill="currentColor" /> ENTER THE ARENA <ArrowRight size={17} /></button>
           <button className="button button-quiet" onClick={startTutorial}><CircleHelp size={17} /> HOW TO PLAY</button>
           <button className="button button-quiet" onClick={() => setScreen("splash")}><Clapperboard size={17} /> WATCH INTRO</button></div>
       </div>
-      <div className="hero-art" aria-hidden="true"><div className="hero-orbit orbit-a" /><div className="hero-orbit orbit-b" /><div className="hero-sigil"><span><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></span><i /></div><div className="hero-scan" /></div>
+      <div className="hero-art"><div className="hero-emblem"><OmnitrixEmblem spin onPowerUp={() => playUiTone("powerup", settings.volume, settings.sound)} /></div></div>
       <div className="hero-index">SECTOR <b>10</b> <span>·</span> SYSTEM ONLINE</div>
     </section>
     {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
@@ -302,7 +303,7 @@ function App() {
       </div>
     </section>
     <section className="bottom-grid"><div className="panel recent-panel"><div className="panel-heading"><h3>Recent matches</h3><span>{profile.history.length} SAVED</span></div>{profile.history.length ? profile.history.slice(0, 3).map((entry, index) => <div className="history-row" key={`${entry}-${index}`}><span className={`history-mark ${entry.includes("Victory") ? "won" : ""}`}>{entry.includes("Victory") ? "W" : entry.includes("Defeat") ? "L" : "D"}</span><span>{entry}</span><ArrowRight size={15} /></div>) : <div className="empty-note">No matches yet. Your first battle is waiting.</div>}</div>
-      <div className="panel continue-panel"><div className="panel-heading"><h3>Continue mission</h3><span>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</span></div><div className="continue-body"><div className="mini-emblem"><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></div><div><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round}` : "Your next story starts here"}</b><small>{savedGame ? `${savedGame.players[0].deck.length} cards remaining` : "Play a match to earn XP and record progress."}</small></div></div>
+      <div className="panel continue-panel"><div className="panel-heading"><h3>Continue mission</h3><span>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</span></div><div className="continue-body"><div className="mini-emblem"><OmnitrixEmblem /></div><div><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round}` : "Your next story starts here"}</b><small>{savedGame ? `${savedGame.players[0].deck.length} cards remaining` : "Play a match to earn XP and record progress."}</small></div></div>
         <button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)}>{savedGame ? "RESUME MATCH" : "NO MATCH TO RESUME"} <ArrowRight size={15} /></button></div></section>
     <footer className="footer"><span>ALIEN ARENA <i>·</i> ORIGINAL FAN-MADE CONCEPT</span><span>BUILD 0.1.0 <i>·</i> LOCAL PROFILE</span></footer>
   </main>;
@@ -356,7 +357,7 @@ function App() {
       <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p><div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={difficulty === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
       {mode === "arena" && <p className="setup-note">Arena uses the {deckIds.length}-card deck you configure in Deck Builder. The computer uses the other half of the catalog.</p>}
       <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> START MATCH <ArrowRight size={17} /></button>
-    </section><aside className="setup-side"><div className="setup-visual"><div className="setup-orbit" /><div className="setup-core"><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></div><span>READY TO DEPLOY</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p><ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul></aside></div>
+    </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><OmnitrixEmblem /></div><span>READY TO DEPLOY</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p><ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul></aside></div>
   </main>;
 
   const deckBuilder = () => <main className="shell subpage">{pageHeader("Deck builder", "ARENA LOADOUT · 26 CARDS REQUIRED")}
@@ -395,7 +396,7 @@ function App() {
     const draw = game?.winner === "draw";
     const elapsed = game ? Math.max(0, Math.floor((Date.now() - game.startedAt) / 1000)) : 0;
     const duration = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
-    return <main className="shell result-shell"><div className={`result-emblem ${won ? "victory" : draw ? "draw" : ""}`}>{won ? <Crown size={34} /> : draw ? <Swords size={32} /> : <Shield size={34} />}</div><p className="eyebrow">MATCH COMPLETE · {game?.mode.toUpperCase()}</p><h1>{won ? "Victory." : draw ? "Stalemate." : "Defeated."}</h1><p className="result-subtitle">{won ? "The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
+    return <main className="shell result-shell"><div className="result-emblem"><OmnitrixEmblem tone={won ? "green" : draw ? "hazard" : "red"} /></div><p className="eyebrow">MATCH COMPLETE · {game?.mode.toUpperCase()}</p><h1>{won ? "Victory." : draw ? "Stalemate." : "Defeated."}</h1><p className="result-subtitle">{won ? "The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
       <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>DURATION</span><b>{duration}</b></div><div><span>CARDS HELD</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP EARNED</span><b>+{won ? 50 : draw ? 15 : 25}</b></div><div><span>WIN STREAK</span><b>{profile.streak}</b></div></div>
       <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>RETURN TO HUB <ArrowRight size={15} /></button></div>
       <details className="result-details"><summary>Match details <ChevronDown size={14} /></summary>{game?.log.slice(0, 12).map((line, index) => <p key={index}>{line}</p>)}</details></main>;
