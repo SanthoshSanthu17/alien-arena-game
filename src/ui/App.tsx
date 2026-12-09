@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, ChevronDown, CircleHelp,
-  Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
+  Clapperboard, Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
   RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX, Zap,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
+import { IntroSplash } from "./IntroSplash";
 import { OnlineDuel } from "./OnlineDuel";
 import { cards, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
@@ -20,8 +21,13 @@ const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0
 const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
 const deckKey = "alien-arena-deck";
+const introSeenKey = "alien-arena-intro-seen";
+const tutorialCompleteKey = "alien-arena-tutorial-complete";
 const initialDeck = cards.slice(0, 26).map((card) => card.id);
 
+function entryScreen(): Screen {
+  return localStorage.getItem(tutorialCompleteKey) ? "home" : "tutorial";
+}
 function readProfile(): Profile {
   try { return { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(profileKey) ?? "{}") }; }
   catch { return DEFAULT_PROFILE; }
@@ -118,7 +124,7 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
   </section></div>;
 }
 function App() {
-  const [screen, setScreen] = useState<Screen>("splash");
+  const [screen, setScreen] = useState<Screen>(() => localStorage.getItem(introSeenKey) ? entryScreen() : "splash");
   const [profile, setProfile] = useState<Profile>(readProfile);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const [game, setGame] = useState<GameState | null>(null);
@@ -139,12 +145,6 @@ function App() {
   const [tutorialStep, setTutorialStep] = useState(0);
   const processedResult = useRef<string | null>(null);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setScreen(localStorage.getItem("alien-arena-tutorial-complete") ? "home" : "tutorial");
-    }, 1100);
-    return () => window.clearTimeout(timer);
-  }, []);
   useEffect(() => {
     loadGame().then((save) => {
       setSavedGame(save?.status === "playing" ? save : null);
@@ -261,10 +261,13 @@ function App() {
   };
   const startTutorial = () => { setTutorialStep(0); setScreen("tutorial"); };
   const finishTutorial = () => {
-    localStorage.setItem("alien-arena-tutorial-complete", "true");
+    localStorage.setItem(tutorialCompleteKey, "true");
     setScreenWithNav("home");
   };
-  const skipSplash = () => setScreen(localStorage.getItem("alien-arena-tutorial-complete") ? "home" : "tutorial");
+  const finishIntro = useCallback(() => {
+    localStorage.setItem(introSeenKey, "true");
+    setScreen(entryScreen());
+  }, []);
   const claimDaily = () => {
     const today = new Date().toISOString().slice(0, 10);
     if (profile.lastReward === today) { setMessage("Daily reward already claimed. Come back after your next day begins."); return; }
@@ -281,7 +284,8 @@ function App() {
       <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1><span>Choose your next evolution</span></h1>
         <p className="hero-description">Build your roster. Read the field. Turn the tide of battle.</p>
         <div className="hero-actions"><button className="button button-primary" onClick={() => setScreenWithNav("play")}><Play size={16} fill="currentColor" /> ENTER THE ARENA <ArrowRight size={17} /></button>
-          <button className="button button-quiet" onClick={startTutorial}><CircleHelp size={17} /> HOW TO PLAY</button></div>
+          <button className="button button-quiet" onClick={startTutorial}><CircleHelp size={17} /> HOW TO PLAY</button>
+          <button className="button button-quiet" onClick={() => setScreen("splash")}><Clapperboard size={17} /> WATCH INTRO</button></div>
       </div>
       <div className="hero-art" aria-hidden="true"><div className="hero-orbit orbit-a" /><div className="hero-orbit orbit-b" /><div className="hero-sigil"><span><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></span><i /></div><div className="hero-scan" /></div>
       <div className="hero-index">SECTOR <b>10</b> <span>·</span> SYSTEM ONLINE</div>
@@ -404,7 +408,7 @@ function App() {
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
   return <div className="app-root">
-    {screen === "splash" && <main className="splash-screen"><div className="splash-emblem"><img className="omni-logo" src="/omnitrics-logo.png" alt="Omnitrics" /></div><p className="eyebrow">ALIEN ARENA</p><h1>INITIALIZING <span>COMBAT SYSTEMS</span></h1><div className="splash-progress"><i /></div><small>CALIBRATING THE ROSTER · LOADING LOCAL DATABASE</small><button onClick={skipSplash}>SKIP INTRO <ArrowRight size={14} /></button></main>}
+    {screen === "splash" && <IntroSplash onFinish={finishIntro} />}
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
     {screen === "battle" && battle()}
