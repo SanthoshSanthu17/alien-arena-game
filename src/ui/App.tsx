@@ -21,7 +21,6 @@ const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0
 const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
 const deckKey = "alien-arena-deck";
-const introSeenKey = "alien-arena-intro-seen";
 const tutorialCompleteKey = "alien-arena-tutorial-complete";
 const initialDeck = cards.slice(0, 26).map((card) => card.id);
 
@@ -124,7 +123,7 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
   </section></div>;
 }
 function App() {
-  const [screen, setScreen] = useState<Screen>(() => localStorage.getItem(introSeenKey) ? entryScreen() : "splash");
+  const [screen, setScreen] = useState<Screen>("splash");
   const [profile, setProfile] = useState<Profile>(readProfile);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const [game, setGame] = useState<GameState | null>(null);
@@ -264,10 +263,7 @@ function App() {
     localStorage.setItem(tutorialCompleteKey, "true");
     setScreenWithNav("home");
   };
-  const finishIntro = useCallback(() => {
-    localStorage.setItem(introSeenKey, "true");
-    setScreen(entryScreen());
-  }, []);
+  const finishIntro = useCallback(() => setScreen(entryScreen()), []);
   const claimDaily = () => {
     const today = new Date().toISOString().slice(0, 10);
     if (profile.lastReward === today) { setMessage("Daily reward already claimed. Come back after your next day begins."); return; }

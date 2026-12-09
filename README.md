@@ -18,7 +18,7 @@ npm run dev
 ```
 
 Open the Vite URL (normally `http://localhost:5173`). The app starts with its
-30-second skippable intro video (first launch only, replayable from the title screen) and first-run tutorial. It works without a network
+30-second skippable intro video (plays on every launch, replayable from the title screen) and first-run tutorial. It works without a network
 connection after the initial app bundle is loaded.
 
 ## Play
