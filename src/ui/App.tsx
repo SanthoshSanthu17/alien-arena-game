@@ -67,7 +67,6 @@ function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
   ][variant];
   if (photo) return <div className={`artwork art-${card.element.toLowerCase()} has-photo ${large ? "artwork-large" : ""}`} style={{ "--art": `url(${photo})` } as React.CSSProperties}>
     <img className="card-photo" src={photo} alt={`${card.name} artwork`} loading="lazy" decoding="async" onError={() => setPhotoFailed(true)} />
-    <span className="art-element">{card.element}</span>
   </div>;
   return <div className={`artwork art-${card.element.toLowerCase()} ${large ? "artwork-large" : ""}`} aria-label={`Original generated alien portrait for ${card.name}`}>
     <svg className="portrait-svg" viewBox="0 0 180 140" aria-hidden="true">
@@ -92,7 +91,6 @@ function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
       <path d={`M${variant % 2 ? 72 : 108} 73 L${variant % 2 ? 80 : 100} 78`} stroke="#efffcf" strokeOpacity=".55" strokeWidth="2" />
       <path d="M44 129 Q90 116 136 129" fill="none" stroke={light} strokeOpacity=".6" strokeWidth="2" />
     </svg>
-    <span className="art-element">{card.element}</span>
   </div>;
 }
 function AlienCard({ card, hidden = false, compact = false, selectedStat }: { card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }) {
@@ -101,7 +99,7 @@ function AlienCard({ card, hidden = false, compact = false, selectedStat }: { ca
     
   </div>;
   return <article className={`alien-card rarity-${card.rarity.toLowerCase()} ${compact ? "card-compact" : ""}`}>
-    <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span><span className="rarity-label">{card.rarity}</span></div>
+    <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span></div>
     <IconMark card={card} />
     <div className="card-name">{card.name}</div>
     <div className="card-stats">
@@ -133,8 +131,6 @@ function App() {
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
   const [deckIds, setDeckIds] = useState<string[]>(readDeck);
   const [filter, setFilter] = useState("");
-  const [rarityFilter, setRarityFilter] = useState("All rarities");
-  const [elementFilter, setElementFilter] = useState("All elements");
   const [sortBy, setSortBy] = useState("name");
   const [detailCard, setDetailCard] = useState<Card | null>(null);
   const [selectedAbility, setSelectedAbility] = useState(false);
@@ -177,9 +173,7 @@ function App() {
   }, [game, settings.sound, settings.volume]);
   const filteredCards = useMemo(() => cards
     .filter((card) => card.name.toLowerCase().includes(filter.toLowerCase()))
-    .filter((card) => rarityFilter === "All rarities" || card.rarity === rarityFilter)
-    .filter((card) => elementFilter === "All elements" || card.element === elementFilter)
-    .sort((a, b) => sortBy === "rank" ? a.rank - b.rank : sortBy === "power" ? b.power - a.power : a.name.localeCompare(b.name)), [filter, rarityFilter, elementFilter, sortBy]);
+    .sort((a, b) => sortBy === "rank" ? a.rank - b.rank : sortBy === "power" ? b.power - a.power : a.name.localeCompare(b.name)), [filter, sortBy]);
 
   const storeGame = useCallback(async (next: GameState) => {
     setGame(next);
@@ -341,8 +335,6 @@ function App() {
 
   const collection = () => <main className="shell subpage">{pageHeader("Character archive", "52 SIGNALS · FIELD DATABASE")}
     <div className="collection-controls"><label className="search-field"><span className="sr-only">Search characters</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search roster..." /></label>
-      <select value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value)} aria-label="Filter by rarity">{["All rarities", "Common", "Rare", "Epic", "Legendary"].map((item) => <option key={item}>{item}</option>)}</select>
-      <select value={elementFilter} onChange={(event) => setElementFilter(event.target.value)} aria-label="Filter by element">{["All elements", "Plasma", "Tide", "Frost", "Terra", "Volt", "Cosmic"].map((item) => <option key={item}>{item}</option>)}</select>
       <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort cards"><option value="name">Name A–Z</option><option value="rank">Rank</option><option value="power">Power</option></select>
     </div><div className="collection-meta"><span>SHOWING {filteredCards.length} / 52</span><span>ALL CARDS DISCOVERED</span></div>
     <div className="collection-grid">{filteredCards.map((card) => <button key={card.id} className="collection-card" onClick={() => setDetailCard(card)}><AlienCard card={card} compact /><span className="collection-open">VIEW PROFILE <ArrowRight size={13} /></span></button>)}</div>
