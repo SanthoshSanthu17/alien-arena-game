@@ -1,6 +1,6 @@
 import { useState, type ComponentType } from "react";
 import { ArrowLeft, ArrowRight, Copy, Info, LockKeyhole, Zap } from "lucide-react";
-import { stats, statLabels, type Card, type Stat } from "../data/cards";
+import { formatStat, stats, statLabels, type Card, type Stat } from "../data/cards";
 import { getCard } from "../game/rules";
 import { ROOM_CODE_PATTERN } from "../online/protocol";
 import { useOnline } from "../online/useOnline";
@@ -22,8 +22,8 @@ export function OnlineDuel({ AlienCard, onBack }: { AlienCard: CardView; onBack:
     const mine = reveal ? getCard(reveal.yourCardId) : view.yourCardId ? getCard(view.yourCardId) : null;
     const theirs = reveal ? getCard(reveal.theirCardId) : null;
     const banner = reveal
-      ? reveal.outcome === "tie" ? `Tie: ${reveal.yourValue} to ${reveal.theirValue}. Both cards enter the pot.`
-        : `${reveal.outcome === "you" ? "You win" : `${state.theirName} wins`} ${reveal.yourValue} to ${reveal.theirValue}.`
+      ? reveal.outcome === "tie" ? `Tie: ${formatStat(reveal.stat, reveal.yourValue)} to ${formatStat(reveal.stat, reveal.theirValue)}. Both cards enter the pot.`
+        : `${reveal.outcome === "you" ? "You win" : `${state.theirName} wins`} ${formatStat(reveal.stat, reveal.yourValue)} to ${formatStat(reveal.stat, reveal.theirValue)}.`
       : "";
     const done = state.phase === "finished";
     return <main className="shell game-shell">
@@ -41,7 +41,7 @@ export function OnlineDuel({ AlienCard, onBack }: { AlienCard: CardView; onBack:
           <button className="button button-primary" onClick={exit}>RETURN TO HUB <ArrowRight size={15} /></button>
         </div>}
         {!done && <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>Higher wins · lower rank wins</small></div>
-          <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!view.yourTurn || !!reveal} onClick={() => pick(stat)}><span>{statLabels[stat]}</span><b>{mine ? (stat === "rank" ? mine.rank : mine[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
+          <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!view.yourTurn || !!reveal} onClick={() => pick(stat)}><span>{statLabels[stat]}</span><b>{mine ? formatStat(stat, stat === "rank" ? mine.rank : mine[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
         </div>}
       </section>
     </main>;

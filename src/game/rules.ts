@@ -1,4 +1,4 @@
-import { cards, statLabels, type Card, type Stat } from "../data/cards";
+import { cards, formatStat, statLabels, type Card, type Stat } from "../data/cards";
 
 export type Mode = "classic" | "arena";
 export type Difficulty = "easy" | "medium" | "hard";
@@ -74,6 +74,16 @@ export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now()
     pot: [], status: "playing", winner: null, log: ["Match ready. Choose a stat to begin."], rngState,
   };
 }
+// Ability boost: +12 on the 1-100 stats, -12 on Rank (lower wins), and +12% on Height (ft) and Weight (kg).
+function boosted(stat: Stat, value: number): number {
+  if (stat === "rank") return value - 12;
+  if (stat === "height" || stat === "weight") return Math.round(value * 1.12 * 10) / 10;
+  return value + 12;
+}
+// Height and weight are real units, so the computer judges them by where they stand (0-100) among all cards.
+function sizeScore(stat: "height" | "weight", value: number): number {
+  return Math.round((cards.filter((card) => card[stat] < value).length / (cards.length - 1)) * 100);
+}
 export function compareValues(playerValue: number, opponentValue: number, stat: Stat): "player" | "opponent" | "tie" {
   if (playerValue === opponentValue) return "tie";
   if (stat === "rank") return playerValue < opponentValue ? "player" : "opponent";
@@ -100,20 +110,17 @@ export function playRound(
   if (state.mode === "arena") {
     player.energy = Math.min(5, player.energy + 1);
     opponent.energy = Math.min(5, opponent.energy + 1);
-    const advantage = elementAdvantage(playerCard.element, opponentCard.element);
-    if (advantage === "player") { pValue += stat === "rank" ? -5 : 5; pNotes.push("element edge"); }
-    if (advantage === "opponent") { oValue += stat === "rank" ? -5 : 5; oNotes.push("element edge"); }
     if (options.playerAbility && player.energy >= playerCard.ability.cost) {
       player.energy -= playerCard.ability.cost;
       pNotes.push(playerCard.ability.name);
-      if (playerCard.ability.effect === "boost") pValue += stat === "rank" ? -12 : 12;
+      if (playerCard.ability.effect === "boost") pValue = boosted(stat, pValue);
       if (playerCard.ability.effect === "guard") playerGuard = true;
       if (playerCard.ability.effect === "drain") opponent.energy = Math.max(0, opponent.energy - 1);
     }
     if (options.opponentAbility && opponent.energy >= opponentCard.ability.cost) {
       opponent.energy -= opponentCard.ability.cost;
       oNotes.push(opponentCard.ability.name);
-      if (opponentCard.ability.effect === "boost") oValue += stat === "rank" ? -12 : 12;
+      if (opponentCard.ability.effect === "boost") oValue = boosted(stat, oValue);
       if (opponentCard.ability.effect === "guard") opponentGuard = true;
       if (opponentCard.ability.effect === "drain") player.energy = Math.max(0, player.energy - 1);
     }
@@ -126,7 +133,7 @@ export function playRound(
   let message: string;
   if (winner === "tie") {
     state.pot.push(pInstance, oInstance);
-    message = `Tie: ${pValue} to ${oValue}. Both cards enter the pot.`;
+    message = `Tie: ${formatStat(stat, pValue)} to ${formatStat(stat, oValue)}. Both cards enter the pot.`;
   } else {
     const winnerState = winner === "player" ? player : opponent;
     const loserState = winner === "player" ? opponent : player;
@@ -134,12 +141,12 @@ export function playRound(
     winnerState.deck.push(...won);
     state.pot = [];
     if (state.mode === "arena") loserState.health = Math.max(0, loserState.health - damage);
-    message = `${winnerState.name} wins ${pValue} to ${oValue}${state.mode === "arena" ? ` and deals ${damage} damage` : ""}.`;
+    message = `${winnerState.name} wins ${formatStat(stat, pValue)} to ${formatStat(stat, oValue)}${state.mode === "arena" ? ` and deals ${damage} damage` : ""}.`;
   }
   state.round++;
   const chooser = original.currentPlayer === "player" ? player : opponent;
   const describe = (card: Card, base: number, final: number, notes: string[]) =>
-    `${card.name} ${base}${notes.length ? ` (${notes.join(", ")}${final === base ? "" : ` → ${final}`})` : ""}`;
+    `${card.name} ${formatStat(stat, base)}${notes.length ? ` (${notes.join(", ")}${final === base ? "" : ` → ${formatStat(stat, final)}`})` : ""}`;
   const outcome = winner === "tie" ? "Tie, both cards go to the pot"
     : `${(winner === "player" ? player : opponent).name === "You" ? "You win" : `${(winner === "player" ? player : opponent).name} wins`}${state.mode === "arena" ? `, ${damage} damage dealt` : ""}`;
   state.log.unshift(`Round ${state.round - 1}: ${chooser.name} chose ${statLabels[stat]}${stat === "rank" ? " (lower wins)" : ""}. ${player.name}: ${describe(playerCard, pBase, pValue, pNotes)} vs ${opponent.name}: ${describe(opponentCard, oBase, oValue, oNotes)}. ${outcome}.`);
@@ -147,12 +154,6 @@ export function playRound(
   state.currentPlayer = winner === "opponent" ? "opponent" : "player";
   const result: RoundResult = { state, winner, playerValue: pValue, opponentValue: oValue, damage, message };
   return applyEndConditions(result);
-}
-export function elementAdvantage(a: string, b: string): "player" | "opponent" | "none" {
-  const beats: Record<string, string> = { Plasma: "Frost", Frost: "Terra", Terra: "Volt", Volt: "Tide", Tide: "Plasma", Cosmic: "Cosmic" };
-  if (a !== b && beats[a] === b) return "player";
-  if (a !== b && beats[b] === a) return "opponent";
-  return "none";
 }
 function applyEndConditions(result: RoundResult): RoundResult {
   const state = result.state;
@@ -184,7 +185,7 @@ export function chooseAiStat(cardId: string, difficulty: Difficulty, seed: numbe
     return [["rank", "height", "weight", "speed", "power", "intelligence", "defense"][Math.floor(value * 7)] as Stat, next];
   }
   const values = (["rank", "height", "weight", "speed", "power", "intelligence", "defense"] as Stat[])
-    .map((stat) => ({ stat, value: stat === "rank" ? 53 - card.rank : card[stat] }));
+    .map((stat) => ({ stat, value: stat === "rank" ? 53 - card.rank : stat === "height" || stat === "weight" ? sizeScore(stat, card[stat]) : card[stat] }));
   values.sort((a, b) => b.value - a.value);
   if (difficulty === "medium") return [values[0].stat, seed];
   const top = values.slice(0, 2);

@@ -12,7 +12,6 @@ artwork or a likeness of an actor or character design.
 The interface uses `--ink: #080f10`, `--surface: #101d1c`,
 `--surface-raised: #192b28`, `--line: #34514a`, `--lime: #a4ff4f`,
 `--text: #f2f9ec`, `--muted: #a9bdb2`, and `--danger: #ff8580`.
-Rarity is paired with text and a distinct frame treatment, never color alone.
 Spacing follows a 4/8/12/16/24/32px scale.
 
 ## Typography and components
@@ -34,7 +33,7 @@ scrolling, and 44px minimum action heights are supported.
 The emblem, ambient background, and card reveals use short CSS animations.
 `prefers-reduced-motion` disables nonessential animation. Every action is keyboard
 operable, focus rings remain visible, status changes use live regions, and text
-labels accompany element and rarity visuals.
+labels accompany every visual status.
 
 ## Asset policy
 

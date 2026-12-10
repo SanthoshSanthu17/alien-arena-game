@@ -9,9 +9,9 @@ import { getArtworkUrl } from "../data/artwork";
 import { IntroSplash } from "./IntroSplash";
 import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { OnlineDuel } from "./OnlineDuel";
-import { cards, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
+import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
-  chooseAiStat, createGame, elementAdvantage, getCard, playRound, type Difficulty, type GameState, type Mode,
+  chooseAiStat, createGame, getCard, playRound, type Difficulty, type GameState, type Mode,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
 
@@ -51,12 +51,7 @@ function readDeck(): string[] {
 function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
   const [photoFailed, setPhotoFailed] = useState(false);
   const photo = photoFailed ? null : getArtworkUrl(card);
-  const palettes: Record<string, [string, string]> = {
-    Plasma: ["#ffb56b", "#f06e48"], Tide: ["#78e6f4", "#3788b7"],
-    Frost: ["#c2e4ff", "#669ed4"], Terra: ["#b9ed75", "#518e58"],
-    Volt: ["#ffe782", "#d59734"], Cosmic: ["#d9b0ff", "#8258c7"],
-  };
-  const [light, shade] = palettes[card.element];
+  const [light, shade] = ["#b9ed75", "#518e58"];
   const variant = card.rank % 4;
   const eyePositions = card.rank % 3 === 0 ? [70, 90, 110] : [74, 106];
   const headPath = [
@@ -65,10 +60,10 @@ function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
     "M62 43 L76 19 L104 19 L118 43 L115 84 L90 111 L65 84 Z",
     "M56 51 Q57 20 90 16 Q123 20 124 51 L115 81 Q107 104 90 109 Q73 104 65 81 Z",
   ][variant];
-  if (photo) return <div className={`artwork art-${card.element.toLowerCase()} has-photo ${large ? "artwork-large" : ""}`} style={{ "--art": `url(${photo})` } as React.CSSProperties}>
+  if (photo) return <div className={`artwork has-photo ${large ? "artwork-large" : ""}`} style={{ "--art": `url(${photo})` } as React.CSSProperties}>
     <img className="card-photo" src={photo} alt={`${card.name} artwork`} loading="lazy" decoding="async" onError={() => setPhotoFailed(true)} />
   </div>;
-  return <div className={`artwork art-${card.element.toLowerCase()} ${large ? "artwork-large" : ""}`} aria-label={`Original generated alien portrait for ${card.name}`}>
+  return <div className={`artwork ${large ? "artwork-large" : ""}`} aria-label={`Original generated alien portrait for ${card.name}`}>
     <svg className="portrait-svg" viewBox="0 0 180 140" aria-hidden="true">
       <defs>
         <linearGradient id={`skin-${card.id}`} x1="0" x2="1" y1="0" y2="1"><stop stopColor={light} /><stop offset="1" stopColor={shade} /></linearGradient>
@@ -98,13 +93,13 @@ function AlienCard({ card, hidden = false, compact = false, selectedStat }: { ca
     <div className="back-emblem"><OmnitrixEmblem /></div>
     
   </div>;
-  return <article className={`alien-card rarity-${card.rarity.toLowerCase()} ${compact ? "card-compact" : ""}`}>
+  return <article className={`alien-card ${compact ? "card-compact" : ""}`}>
     <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span></div>
     <IconMark card={card} />
     <div className="card-name">{card.name}</div>
     <div className="card-stats">
       {stats.map((stat) => <div key={stat} className={`mini-stat ${selectedStat === stat ? "stat-selected" : ""}`}>
-        <span>{statLabels[stat]}</span><b>{stat === "rank" ? card.rank : card[stat]}</b>
+        <span>{statLabels[stat]}</span><b>{formatStat(stat, stat === "rank" ? card.rank : card[stat])}</b>
       </div>)}
     </div>
     <div className="card-ability"><span>ABILITY</span><b>{card.ability.name}</b></div>
@@ -114,8 +109,8 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
   return <div className="modal-shade" role="presentation" onClick={onClose}><section className="modal card-detail" role="dialog" aria-modal="true" aria-label={`${card.name} details`} onClick={(event) => event.stopPropagation()}>
     <button className="icon-button modal-close" onClick={onClose} aria-label="Close card details">×</button>
     <div className="detail-art"><IconMark card={card} large /></div>
-    <div className="detail-copy"><p className="eyebrow">{card.rarity} · {card.element}</p><h2>{card.name}</h2><p>{card.description}</p>
-      <div className="detail-stats">{stats.map((stat) => <div key={stat}><span>{statLabels[stat]}</span><b>{stat === "rank" ? card.rank : card[stat]}</b></div>)}</div>
+    <div className="detail-copy"><p className="eyebrow">Rank #{String(card.rank).padStart(2, "0")}</p><h2>{card.name}</h2><p>{card.description}</p>
+      <div className="detail-stats">{stats.map((stat) => <div key={stat}><span>{statLabels[stat]}</span><b>{formatStat(stat, stat === "rank" ? card.rank : card[stat])}</b></div>)}</div>
       <div className="ability-box"><span>ARENA ABILITY · {card.ability.cost} ENERGY</span><b>{card.ability.name}</b><p>{card.ability.description}</p></div>
       <small>{getArtworkUrl(card) ? "Supplied artwork · rights confirmed by owner" : "Original generated placeholder art · not official artwork"}</small>
     </div>
@@ -309,21 +304,19 @@ function App() {
     const opponentCard = revealed && revealedCards ? revealedCards.opponent : opponent.deck[0] ? getCard(opponent.deck[0].cardId) : null;
     const isPlayerTurn = game.currentPlayer === "player";
     const affordable = playerCard && player.energy + 1 >= playerCard.ability.cost;
-    const edge = game.mode === "arena" && revealed && playerCard && opponentCard ? elementAdvantage(playerCard.element, opponentCard.element) : "none";
     return <main className="shell game-shell">
       <header className="topbar"><button className="back-link" onClick={() => { setScreenWithNav("home"); }}><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></header>
       <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {player.health} <Zap size={13} /> {player.energy}/5</div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {opponent.health} <Zap size={13} /> {opponent.energy}/5</div>}</div></div>
       <section className={`battle-arena ${revealed ? "is-revealed" : ""}`}>
         <div className="arena-labels"><span>YOUR CARD</span><span>RIVAL CARD</span></div>
         <div className="versus-row"><div className="battle-slot"><AlienCard card={playerCard} compact selectedStat={revealed ? revealedStat : null} /></div><div className="versus-mark"><span>VS</span><i /></div><div className="battle-slot"><AlienCard card={opponentCard} hidden={!revealed} compact selectedStat={revealed ? revealedStat : null} /></div></div>
-        {game.mode === "arena" && edge !== "none" && playerCard && opponentCard && <div className={`element-edge ${edge === "player" ? "edge-player" : "edge-opponent"}`} role="status"><span>ELEMENT EDGE</span><b>{edge === "player" ? `YOU · ${playerCard.element} over ${opponentCard.element} · +5` : `RIVAL · ${opponentCard.element} over ${playerCard.element} · +5`}</b></div>}
         <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : "OPPONENT IS DECIDING"}</div>
         {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={!isPlayerTurn || !affordable} onClick={() => setSelectedAbility((value) => !value)}>
           <Zap size={16} /><span><b>{playerCard.ability.name}</b><small>{playerCard.ability.description} · {playerCard.ability.cost} ENERGY</small></span><span className="ability-state">{selectedAbility ? "ARMED" : affordable ? "ACTIVATE" : "LOW ENERGY"}</span>
         </button>}
         {revealed && <div className="result-banner" role="status">{message}</div>}
-        <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Element + ability bonuses apply"}</small></div>
-          <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? (stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
+        <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Ability bonuses apply"}</small></div>
+          <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
         </div>
       </section>
       <details className="combat-log"><summary><BookOpen size={15} /> COMBAT LOG <ChevronDown size={14} /></summary><div>{game.log.slice(0, 10).map((line, index) => <p key={`${index}-${line}`}>{line}</p>)}</div></details>
@@ -345,7 +338,7 @@ function App() {
   const playSetup = () => <main className="shell subpage">{pageHeader("Choose your battle", "OFFLINE SIMULATION")}
     <div className="setup-layout"><section className="setup-panel"><p className="eyebrow">01 / MODE SELECT</p><h2>Pick your ruleset</h2>
       <div className="mode-choice"><button className={mode === "classic" ? "choice-active" : ""} onClick={() => setMode("classic")}><div className="choice-icon"><Swords /></div><b>Classic</b><span>Fast stat battles. Build a full deck by winning cards.</span><small>52 CARD DECK · 1 PLAYER VS CPU</small></button>
-        <button className={mode === "arena" ? "choice-active" : ""} onClick={() => setMode("arena")}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy, elemental edges, and card abilities.</span><small>CUSTOM 26 CARD DECK · TACTICAL</small></button></div>
+        <button className={mode === "arena" ? "choice-active" : ""} onClick={() => setMode("arena")}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy, and card abilities.</span><small>CUSTOM 26 CARD DECK · TACTICAL</small></button></div>
       <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p><div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={difficulty === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
       {mode === "arena" && <p className="setup-note">Arena uses the {deckIds.length}-card deck you configure in Deck Builder. The computer uses the other half of the catalog.</p>}
       <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> START MATCH <ArrowRight size={17} /></button>
@@ -354,7 +347,7 @@ function App() {
 
   const deckBuilder = () => <main className="shell subpage">{pageHeader("Deck builder", "ARENA LOADOUT · 26 CARDS REQUIRED")}
     <div className="deck-status"><div><span>SELECTED CARDS</span><b>{deckIds.length}<small> / 26</small></b></div><div className="deck-progress"><i style={{ width: `${deckIds.length / 26 * 100}%` }} /></div><p>Custom decks are used in Arena mode. Select unique character cards.</p></div>
-    <div className="deck-grid">{cards.map((card) => { const selected = deckIds.includes(card.id); return <button key={card.id} className={`deck-item ${selected ? "deck-selected" : ""}`} onClick={() => setDeckIds((current) => selected ? current.filter((id) => id !== card.id) : current.length < 26 ? [...current, card.id] : current)} aria-pressed={selected}><IconMark card={card} /><span><b>{card.name}</b><small>#{card.rank} · {card.element}</small></span><i>{selected ? <Check size={16} /> : "+"}</i></button>; })}</div>
+    <div className="deck-grid">{cards.map((card) => { const selected = deckIds.includes(card.id); return <button key={card.id} className={`deck-item ${selected ? "deck-selected" : ""}`} onClick={() => setDeckIds((current) => selected ? current.filter((id) => id !== card.id) : current.length < 26 ? [...current, card.id] : current)} aria-pressed={selected}><IconMark card={card} /><span><b>{card.name}</b><small>#{card.rank} · {formatStat("height", card.height)} · {formatStat("weight", card.weight)}</small></span><i>{selected ? <Check size={16} /> : "+"}</i></button>; })}</div>
     <div className="deck-footer"><button className="button button-quiet" onClick={() => setDeckIds(initialDeck)}><RotateCcw size={15} /> RESET STARTER DECK</button><button className="button button-primary" disabled={deckIds.length !== 26} onClick={() => setScreenWithNav("play")}>{deckIds.length === 26 ? "READY FOR ARENA" : `SELECT ${26 - deckIds.length} MORE`} <ArrowRight size={15} /></button></div>
   </main>;
 
@@ -373,11 +366,11 @@ function App() {
 
   const tutorial = () => {
     const steps = [
-      { title: "Meet your roster", text: "Every card has a unique rank, six battle stats, an element, and an Arena ability. Tap any card in the archive to inspect its full profile.", icon: <Grid2X2 /> },
+      { title: "Meet your roster", text: "Every card has a unique rank, six battle stats, and an Arena ability. Tap any card in the archive to inspect its full profile.", icon: <Grid2X2 /> },
       { title: "Choose your stat", text: "On your turn, choose one of seven values. Higher wins for the six stats; lower rank wins when you choose Rank.", icon: <Gamepad2 /> },
       { title: "Reveal the battle", text: "Both cards are revealed together. The winner claims both cards plus any cards waiting in the pot.", icon: <Sparkles /> },
       { title: "Ties and the pot", text: "Tied values add both cards to the pot. The next winner collects the entire stack. A 500-round limit prevents endless games.", icon: <Layers3 /> },
-      { title: "Two ways to fight", text: "Classic is a simple 52-card war. Arena uses a 26-card custom deck, 100 health, energy, elemental advantages, and abilities.", icon: <Shield /> },
+      { title: "Two ways to fight", text: "Classic is a simple 52-card war. Arena uses a 26-card custom deck, 100 health, energy, and abilities.", icon: <Shield /> },
     ];
     const step = steps[tutorialStep];
     return <main className="shell tutorial-shell"><button className="back-link" onClick={finishTutorial}><ArrowLeft size={17} /> EXIT TUTORIAL</button><div className="tutorial-card"><span className="tutorial-index">FIELD GUIDE · 0{tutorialStep + 1} / 0{steps.length}</span><div className="tutorial-icon">{step.icon}</div><h1>{step.title}</h1><p>{step.text}</p><div className="tutorial-dots">{steps.map((_, index) => <i key={index} className={index === tutorialStep ? "dot-active" : ""} />)}</div><div className="tutorial-actions"><button className="button button-quiet" onClick={() => tutorialStep === 0 ? finishTutorial() : setTutorialStep((value) => value - 1)}><ArrowLeft size={15} /> BACK</button><button className="button button-secondary" onClick={finishTutorial}>SKIP</button><button className="button button-primary" onClick={() => tutorialStep === steps.length - 1 ? finishTutorial() : setTutorialStep((value) => value + 1)}>{tutorialStep === steps.length - 1 ? "FINISH" : "NEXT"} <ArrowRight size={15} /></button></div></div></main>;

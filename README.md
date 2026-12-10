@@ -25,7 +25,7 @@ connection after the initial app bundle is loaded.
 
 - **Classic:** a deterministic shuffle of all 52 cards, split 26/26. Choose one
   stat; higher wins except Rank, where lower wins.
-- **Arena:** choose a 26-card loadout, then play with health, energy, elements,
+- **Arena:** choose a 26-card loadout, then play with health, energy,
   and card abilities.
 - **Computer:** Easy is seeded random; Medium and Hard use visible-card stat
   heuristics. The Hard setting is not a search/Monte Carlo agent.
