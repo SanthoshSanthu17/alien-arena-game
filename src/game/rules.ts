@@ -64,7 +64,8 @@ export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now()
     ? shuffled(deckIds, firstRngState)
     : [allIds.slice(0, half), firstRngState];
   const p1 = mode === "classic" ? allIds.slice(0, half) : customDeck;
-  const p2 = mode === "classic" ? allIds.slice(half) : allIds.slice(half);
+  const taken = new Set(p1);
+  const p2 = allIds.filter((id) => !taken.has(id));
   return {
     id: `match-${seed.toString(36)}`, startedAt: seed, mode, difficulty, round: 1, currentPlayer: "player",
     players: [
