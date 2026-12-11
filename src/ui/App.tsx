@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp,
-  Clapperboard, Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
+  Clapperboard, Crown, Flame, Gamepad2, Grid2X2, Heart, History as HistoryIcon, Layers3, Play,
   RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX, Zap,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
@@ -121,6 +121,7 @@ function App() {
   const [revealedCards, setRevealedCards] = useState<{ player: Card; opponent: Card } | null>(null);
   const [message, setMessage] = useState("");
   const [tutorialStep, setTutorialStep] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const processedResult = useRef<string | null>(null);
 
   useEffect(() => {
@@ -128,6 +129,12 @@ function App() {
       setSavedGame(save?.status === "playing" ? save : null);
     }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not read the saved match."));
   }, []);
+  useEffect(() => {
+    if (!historyOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setHistoryOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [historyOpen]);
   useEffect(() => { localStorage.setItem(profileKey, JSON.stringify(profile)); }, [profile]);
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
   useEffect(() => {
@@ -303,9 +310,9 @@ function App() {
     playUiTone("reward", settings.volume, settings.sound);
   };
   const setScreenWithNav = (next: Screen) => { setMessage(""); setScreen(next); };
-  const home = () => <main className="shell">
+  const home = () => <main className="shell home-shell">
     <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><OmnitrixEmblem /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
-      <div className="topbar-right"><span className="online-indicator"><i /> OFFLINE READY</span><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
+      <div className="topbar-right"><span className="online-indicator"><i /> OFFLINE READY</span><button className="icon-button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon size={19} />{profile.history.length > 0 && <span className="icon-badge" aria-hidden="true">{profile.history.length}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
     </header>
     <section className="hero">
       <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1>Choose your next evolution</h1>
@@ -324,18 +331,21 @@ function App() {
     </section>
     <section className="hub-section"><div className="section-heading"><div><p className="eyebrow">YOUR NEXT MOVE</p><h2>Battle console</h2></div><span className="section-count">01 — 06</span></div>
       <div className="hub-grid">
-        <button className="hub-tile hub-primary" onClick={() => setScreenWithNav("play")}><div className="tile-symbol"><Swords /></div><span className="tile-tag">QUICK MATCH</span><b>Play vs computer</b><small>Face a tactical AI opponent</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("online")}><div className="tile-symbol cyan"><AudioLines /></div><span className="tile-tag">MULTIPLAYER</span><b>Online duel</b><small>Create or join a private room</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("collection")}><div className="tile-symbol violet"><Grid2X2 /></div><span className="tile-tag">DATABASE</span><b>Collection</b><small>Browse all 52 character cards</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><div className="tile-symbol gold"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Play Arena</b><small>26 cards dealt by difficulty</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile reward-tile" onClick={claimDaily}><div className="tile-symbol"><Sparkles /></div><span className="tile-tag">DAILY DROP</span><b>Claim 25 XP</b><small>{profile.lastReward === new Date().toISOString().slice(0, 10) ? "Claimed today" : "A small boost, once per day"}</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("settings")}><div className="tile-symbol"><Settings2 /></div><span className="tile-tag">PREFERENCES</span><b>Settings</b><small>Sound, motion, and accessibility</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile hub-primary" onClick={() => setScreenWithNav("play")}><div className="tile-symbol"><Swords /></div><span className="tile-tag">QUICK MATCH</span><b>Play vs AI</b><small>Tactical bot duel</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => setScreenWithNav("online")}><div className="tile-symbol cyan"><AudioLines /></div><span className="tile-tag">MULTIPLAYER</span><b>Online duel</b><small>Private room match</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => setScreenWithNav("collection")}><div className="tile-symbol violet"><Grid2X2 /></div><span className="tile-tag">DATABASE</span><b>Collection</b><small>All 52 character cards</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><div className="tile-symbol gold"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Play Arena</b><small>26-card difficulty run</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile reward-tile" onClick={claimDaily}><div className="tile-symbol"><Sparkles /></div><span className="tile-tag">DAILY DROP</span><b>Claim 25 XP</b><small>{profile.lastReward === new Date().toISOString().slice(0, 10) ? "Claimed today" : "Daily bonus boost"}</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => setScreenWithNav("settings")}><div className="tile-symbol"><Settings2 /></div><span className="tile-tag">PREFERENCES</span><b>Settings</b><small>Audio, motion &amp; display</small><ArrowRight className="tile-arrow" size={18} /></button>
       </div>
     </section>
-    <section className="bottom-grid"><div className="panel recent-panel"><div className="panel-heading"><h3>Recent matches</h3><span>{profile.history.length} SAVED</span></div>{profile.history.length ? profile.history.slice(0, 3).map((entry, index) => <div className="history-row" key={`${entry}-${index}`}><span className={`history-mark ${entry.includes("Victory") ? "won" : ""}`}>{entry.includes("Victory") ? "W" : entry.includes("Defeat") ? "L" : "D"}</span><span>{entry}</span><ArrowRight size={15} /></div>) : <div className="empty-note">No matches yet. Your first battle is waiting.</div>}</div>
-      <div className="panel continue-panel"><div className="panel-heading"><h3>Continue mission</h3><span>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</span></div><div className="continue-body"><div className="mini-emblem"><OmnitrixEmblem /></div><div><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round}` : "Your next story starts here"}</b><small>{savedGame ? `${savedGame.players[0].deck.length} cards remaining` : "Play a match to earn XP and record progress."}</small></div></div>
-        <button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)}>{savedGame ? "RESUME MATCH" : "NO MATCH TO RESUME"} <ArrowRight size={15} /></button></div></section>
+    <section className="continue-bar" aria-label="Continue mission"><div className="mini-emblem"><OmnitrixEmblem /></div><div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "Your next story starts here"}</b></div><button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={14} /></button></section>
     <footer className="footer"><span>ALIEN ARENA <i>·</i> ORIGINAL FAN-MADE CONCEPT</span><span>BUILD 0.1.0 <i>·</i> LOCAL PROFILE</span></footer>
+    {historyOpen && <div className="modal-shade" role="presentation" onClick={() => setHistoryOpen(false)}><section className="modal history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
+      <div className="panel-heading"><h3 id="history-title">Match history</h3><span>{profile.history.length} SAVED</span></div>
+      <button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus>×</button>
+      {profile.history.length ? profile.history.map((entry, index) => <div className="history-row" key={`${entry}-${index}`}><span className={`history-mark ${entry.includes("Victory") ? "won" : ""}`}>{entry.includes("Victory") ? "W" : entry.includes("Defeat") ? "L" : "D"}</span><span>{entry}</span><ArrowRight size={15} /></div>) : <div className="empty-note">No matches yet. Your first battle is waiting.</div>}
+    </section></div>}
   </main>;
 
   const battle = () => {
