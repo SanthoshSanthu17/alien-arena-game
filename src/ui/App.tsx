@@ -7,18 +7,19 @@ import {
 import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
 import { IntroSplash } from "./IntroSplash";
-import { OmnitrixEmblem } from "./OmnitrixEmblem";
+import { OmnitrixEmblem, RivalEmblem } from "./OmnitrixEmblem";
+import { pick, say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { OnlineDuel } from "./OnlineDuel";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
-  aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, hasBoughtHint, hintOdds, HINT_COST, playRound,
-  type Difficulty, type GameState, type Mode,
+  aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, playRound,
+  type Difficulty, type GameState, type Mode, type RoundResult,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
 
 type Screen = "splash" | "home" | "play" | "battle" | "collection" | "online" | "settings" | "results" | "tutorial";
 type Profile = { xp: number; level: number; wins: number; losses: number; draws: number; streak: number; lastReward: string; history: string[] };
-type Settings = { reducedMotion: boolean; sound: boolean; volume: number; roundPause: number };
+type Settings = { reducedMotion: boolean; sound: boolean; commentary: boolean; volume: number; roundPause: number };
 const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0, streak: 0, lastReward: "", history: [] };
 const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
@@ -32,8 +33,8 @@ function readProfile(): Profile {
   catch { return DEFAULT_PROFILE; }
 }
 function readSettings(): Settings {
-  try { return { reducedMotion: false, sound: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
-  catch { return { reducedMotion: false, sound: true, volume: 35, roundPause: 4 }; }
+  try { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
+  catch { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4 }; }
 }
 function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -77,8 +78,7 @@ function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
 }
 function AlienCard({ card, hidden = false, compact = false, selectedStat }: { card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }) {
   if (!card || hidden) return <div className={`alien-card card-back ${compact ? "card-compact" : ""}`} aria-label="Hidden opponent card">
-    <div className="back-emblem"><OmnitrixEmblem /></div>
-    
+    <RivalEmblem className="back-emblem" />
   </div>;
   return <article className={`alien-card ${compact ? "card-compact" : ""}`}>
     <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span></div>
@@ -124,6 +124,10 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
+  // Commentary only speaks on the battle screen and never while the leave dialog is open (timers can still fire behind it).
+  const canSpeak = useRef(false);
+  canSpeak.current = screen === "battle" && battlePanel !== "leave";
+  const speak = useCallback((event: string, text: string, priority: Priority) => { if (canSpeak.current) say(event, text, priority); }, []);
 
   useEffect(() => {
     loadGame().then((save) => {
@@ -144,11 +148,32 @@ function App() {
   }, [battlePanel]);
   useEffect(() => { localStorage.setItem(profileKey, JSON.stringify(profile)); }, [profile]);
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
+  useEffect(() => { setEnabled(settings.sound && settings.commentary); setVoiceVolume(settings.volume); }, [settings.sound, settings.commentary, settings.volume]);
+  // The match-end line keeps playing on the results screen; every other screen change silences commentary.
+  useEffect(() => { if (screen !== "battle" && screen !== "results") stop(); }, [screen]);
+  useEffect(() => { if (battlePanel === "leave") stop(); }, [battlePanel]);
+  // Round intro: spoken once the previous result has been shown (revealed goes false), so it never fights the result line.
+  useEffect(() => {
+    if (screen !== "battle" || !game || game.status !== "playing" || revealed) return;
+    const key = `round-${game.id}-${game.round}-${game.currentPlayer}`;
+    if (game.currentPlayer === "player") speak(key, pick("turn", [`Round ${game.round}. Your turn. Pick a stat.`, `Round ${game.round}. You're up. Choose a stat.`, `Round ${game.round}. Your move. Pick a stat.`]), 2);
+    else if (pendingStat === null) speak(key, pick("wait", [`Round ${game.round}. Opponent is thinking.`, `Round ${game.round}. The opponent is choosing.`]), 1);
+  }, [screen, game?.id, game?.round, game?.currentPlayer, game?.status, revealed]);
+  // Arena, computer's turn: it has shown its stat and waits for REVEAL.
+  useEffect(() => {
+    if (screen !== "battle" || !game || !pendingStat) return;
+    const entry = game.players[0].deck[0];
+    const card = entry ? getCard(entry.cardId) : null;
+    const canArm = card !== null && game.players[0].energy + 1 >= card.ability.cost;
+    const ability = card?.ability.effect === "guard" ? `take only ${GUARDED_DAMAGE} damage if you lose` : "boost your stat";
+    speak(`prompt-${game.id}-${game.round}`, `${pick("chose", ["The opponent chose", "The opponent picked"])} ${statLabels[pendingStat]}. ${canArm ? `Activate your ability to ${ability}, or hit reveal.` : "Hit reveal."}`, 2);
+  }, [screen, pendingStat, game?.round]);
   useEffect(() => {
     if (game?.status === "finished" && processedResult.current !== game.id) {
       processedResult.current = game.id;
       const outcome = game.winner ?? "draw";
       playUiTone(outcome === "player" ? "victory" : outcome === "draw" ? "tie" : "defeat", settings.volume, settings.sound);
+      speak(`end-${game.id}`, outcome === "player" ? "Victory! You win the match." : outcome === "draw" ? "The match ends in a draw." : "Defeat. The computer wins the match.", 5);
       const xp = outcome === "draw" ? 15 : outcome === "player" ? 50 : 25;
       setProfile((current) => {
         const next = {
@@ -165,7 +190,7 @@ function App() {
       clearGame().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear the completed match save."));
       setScreen("results");
     }
-  }, [game, settings.sound, settings.volume]);
+  }, [game, settings.sound, settings.volume, speak]);
   const filteredCards = useMemo(() => cards
     .filter((card) => card.name.toLowerCase().includes(filter.toLowerCase()))
     .sort((a, b) => sortBy === "rank" ? a.rank - b.rank : sortBy === "power" ? b.power - a.power : a.name.localeCompare(b.name)), [filter, sortBy]);
@@ -177,6 +202,25 @@ function App() {
       setSavedGame(next);
     }
   }, []);
+
+  // Same numbers as the result banner: both values come from the round result, damage and healing from the state change.
+  const narrateRound = useCallback((before: GameState, result: RoundResult, stat: Stat) => {
+    if (result.state.status === "finished") return;
+    const key = `result-${before.id}-${before.round}`;
+    if (result.winner === "tie") { speak(key, pick("tie", ["Tie! The pot grows.", "A tie! The pot grows."]), 4); return; }
+    const arena = before.mode === "arena";
+    const playerWon = result.winner === "player";
+    const winnerIndex = playerWon ? 0 : 1;
+    const healed = arena ? result.state.players[winnerIndex].health - before.players[winnerIndex].health : 0;
+    const winnerValue = formatStat(stat, playerWon ? result.playerValue : result.opponentValue);
+    const loserValue = formatStat(stat, playerWon ? result.opponentValue : result.playerValue);
+    if (playerWon) {
+      speak(key, `${pick("win", ["You win this round!", "You take this round!", "Round won!"])} ${winnerValue} beats ${loserValue}.${arena ? ` ${result.damage} damage dealt${healed ? `, and you recover ${healed} health` : ""}.` : ""}`, 4);
+      return;
+    }
+    const lowHealth = arena && result.damage > 0 && result.state.players[0].health <= 30;
+    speak(key, `${pick("loss", ["The computer takes this round.", "The computer wins this round."])} ${winnerValue} beats ${loserValue}${arena ? `, ${result.damage} damage dealt` : ""}.${healed ? ` It recovers ${healed} health.` : ""}${lowHealth ? " Careful, you're running low on health." : ""}`, 4);
+  }, [speak]);
 
   const performAi = useCallback((state: GameState) => {
     const pauseMs = settings.roundPause * 1000;
@@ -198,6 +242,7 @@ function App() {
       }
       setRevealedCards({ player: getCard(playerCard.cardId), opponent: getCard(opponentCard.cardId) });
       const result = playRound(current, stat);
+      narrateRound(current, result, stat);
       current = result.state;
       setGame(current);
       setRevealed(true);
@@ -213,9 +258,10 @@ function App() {
       }, pauseMs);
     };
     window.setTimeout(tick, pauseMs + 420);
-  }, [settings.sound, settings.volume, settings.roundPause]);
+  }, [settings.sound, settings.volume, settings.roundPause, narrateRound]);
 
   const startGame = (continueSaved = false) => {
+    stop();
     const next = continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now());
     setGame(next);
     setSelectedAbility(false);
@@ -238,10 +284,12 @@ function App() {
     const card = getCard(top.cardId);
     if (selectedAbility && game.mode === "arena" && game.players[0].energy + 1 < card.ability.cost) {
       setMessage(`Not enough energy for ${card.ability.name}.`);
+      speak(`short-${game.round}`, `Not enough energy for ${card.ability.name}.`, 3);
       return;
     }
     try {
       const result = playRound(game, stat, { playerAbility: selectedAbility, opponentAbility: aiWantsAbility(game, stat) });
+      narrateRound(game, result, stat);
       setGame(result.state);
       setRevealed(true);
       setRevealedStat(stat);
@@ -265,12 +313,18 @@ function App() {
     const next = buyHint(game, "player");
     if (next === game) return;
     setGame(next);
+    speak(`hint-${game.round}`, "Hint unlocked. Check your odds.", 3);
     try {
       await saveGame(next);
       setSavedGame(next);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to save match.");
     }
+  };
+  const toggleAbility = () => {
+    const armed = !selectedAbility;
+    setSelectedAbility(armed);
+    if (armed) speak("ability-armed", "Ability armed.", 3);
   };
   // Arena, computer's turn: the computer has shown its stat. You may arm your ability, then press REVEAL.
   const revealAiRound = async () => {
@@ -281,12 +335,14 @@ function App() {
     const card = getCard(top.cardId);
     if (selectedAbility && game.players[0].energy + 1 < card.ability.cost) {
       setMessage(`Not enough energy for ${card.ability.name}.`);
+      speak(`short-${game.round}`, `Not enough energy for ${card.ability.name}.`, 3);
       return;
     }
     setRevealedCards({ player: card, opponent: getCard(rivalTop.cardId) });
     try {
       const stat = pendingStat;
       const result = playRound(game, stat, { playerAbility: selectedAbility, opponentAbility: aiWantsAbility(game, stat) });
+      narrateRound(game, result, stat);
       setGame(result.state);
       setPendingStat(null);
       setRevealed(true);
@@ -390,7 +446,7 @@ function App() {
         {revealed
           ? <div className="result-banner" role="status">{message}</div>
           : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
-        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !affordable} onClick={() => setSelectedAbility((value) => !value)}>
+        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !affordable} onClick={toggleAbility}>
           <Zap size={16} /><span><b>{playerCard.ability.name}</b><small>{playerCard.ability.description} · {playerCard.ability.cost} ENERGY</small></span><span className="ability-state">{selectedAbility ? "ARMED" : affordable ? "ACTIVATE" : "LOW ENERGY"}</span>
         </button>}
         {game.mode === "arena" && playerCard && <button className={`ability-toggle ${hintBought ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !canBuyHint(game, "player")} onClick={buyPlayerHint}>
@@ -441,6 +497,7 @@ function App() {
     <div className="settings-panel">
       <div className="setting-row"><div><b>Sound effects</b><small>Original synthesized interface tones</small></div><button className={`switch ${settings.sound ? "switch-on" : ""}`} role="switch" aria-checked={settings.sound} onClick={() => setSettings((current) => ({ ...current, sound: !current.sound }))}><span /></button></div>
       <div className="setting-row setting-row-volume"><div><b>Effects volume</b><small>Use Test Sound to confirm your device audio is working</small></div><div className="sound-controls"><label className="volume-control"><VolumeX size={15} /><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><Volume2 size={16} /><span>{settings.volume}%</span></label><button className="button button-secondary sound-test" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST SOUND</button></div></div>
+      <div className="setting-row"><div><b>Commentary</b><small>Spoken play-by-play · needs Sound effects</small></div><button className={`switch ${settings.commentary ? "switch-on" : ""}`} role="switch" aria-checked={settings.commentary} onClick={() => setSettings((current) => ({ ...current, commentary: !current.commentary }))}><span /></button></div>
       <div className="setting-row"><div><b>Round pause</b><small>How many seconds both cards stay on screen after each round</small></div><label className="volume-control"><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><span>{settings.roundPause}s</span></label></div>
       <div className="setting-row"><div><b>Reduced motion</b><small>Reduce animation and background movement</small></div><button className={`switch ${settings.reducedMotion ? "switch-on" : ""}`} role="switch" aria-checked={settings.reducedMotion} onClick={() => setSettings((current) => ({ ...current, reducedMotion: !current.reducedMotion }))}><span /></button></div>
       <div className="setting-row"><div><b>Replay tutorial</b><small>Review the rules and battle flow</small></div><button className="button button-secondary" onClick={startTutorial}>OPEN TUTORIAL</button></div>

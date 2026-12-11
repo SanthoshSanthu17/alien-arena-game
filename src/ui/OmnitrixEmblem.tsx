@@ -4,6 +4,11 @@ import { useId, useState } from "react";
 // every screen renders <OmnitrixEmblem />, and public/favicon.svg mirrors this artwork.
 export type EmblemTone = "green" | "hazard" | "red";
 
+// The AI / opponent mark: the supplied logo at public/omnitrix-logo.png (transparent PNG).
+export function RivalEmblem({ className = "" }: { className?: string }) {
+  return <img className={`omni-logo ${className}`.trim()} src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" aria-hidden="true" draggable={false} />;
+}
+
 const TICK_ANGLES = Array.from({ length: 24 }, (_, index) => index * 15);
 
 export function OmnitrixEmblem({ spin = false, tone = "green", onPowerUp }: {

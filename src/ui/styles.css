@@ -62,6 +62,7 @@ button:not(:disabled) { cursor: pointer; }
 .omni-pulse { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .omni-burst { fill: var(--omni-core); opacity: .45; }
 .omni-shock { fill: none; stroke: var(--omni-core); stroke-width: 2; }
+.omni-logo { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 0 6px #19e65c99); }
 .hero { position: relative; min-height: 356px; padding: 55px 0 42px; display: grid; grid-template-columns: 1fr; justify-items: center; align-items: center; border-bottom: 1px solid rgba(115, 154, 132, .18); }
 .hero-copy { grid-row: 2; width: 100%; z-index: 1; text-align: center; }
 .eyebrow { color: var(--lime); letter-spacing: var(--track-wide); font-size: 12px; font-weight: 700; margin: 0 0 13px; }
@@ -170,12 +171,11 @@ button:not(:disabled) { cursor: pointer; }
 .card-ability span { color: #8da296; font-size: 11px; letter-spacing: var(--track-wide); }
 .card-ability b { color: var(--lime); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-back { align-items: center; justify-content: center; gap: 11px; background: radial-gradient(circle, #35543d 0, #142720 47%, #0c1715 100%); }
-.back-emblem { width: 58px; height: 58px; }
+.back-emblem { flex: none; width: 54%; height: auto; aspect-ratio: 1; }
 .card-compact { padding: clamp(6px, .7vw, 9px); border-radius: 10px; }
 .card-compact .artwork { margin: 4px 0; min-height: 54px; }
 .card-compact .card-stats { gap: 2px 4px; }
 .card-compact .card-ability { margin-top: 3px; }
-.card-compact .back-emblem { width: 49px; height: 49px; }
 .modal-shade { position: fixed; z-index: 50; inset: 0; padding: 20px; display: grid; place-items: center; background: #020807d9; backdrop-filter: blur(6px); }
 .modal { position: relative; width: min(680px, 100%); border: 1px solid #527356; border-radius: 17px; background: #101d1b; box-shadow: 0 24px 90px #0009; }
 .card-detail { padding: 24px; display: grid; grid-template-columns: 200px 1fr; gap: 25px; }
@@ -505,7 +505,6 @@ button:not(:disabled) { cursor: pointer; }
   .battle-slot .mini-stat b { font-size: 10px; }
   .battle-slot .card-ability { margin-top: 2px; font-size: 10px; }
   .battle-slot .card-ability span { font-size: 9px; }
-  .battle-slot .back-emblem { width: 44px; height: 44px; }
   .turn-banner { flex: none; align-self: center; max-width: 100%; min-height: 24px; padding: 0 12px; gap: 6px; overflow: hidden; border: 1px solid #2c443a; border-radius: 999px; background: #0e1a16; font-size: clamp(9px, 2.7vw, 10px); letter-spacing: .04em; white-space: nowrap; }
   .result-banner { flex: none; max-width: none; margin: 0; padding: 4px 8px; font-size: 11px; line-height: 1.2; }
   .ability-toggle { flex: 1 0 auto; max-height: 76px; max-width: none; margin: 0; padding: 7px 10px; gap: 8px; border-radius: 8px; }

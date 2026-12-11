@@ -4,7 +4,7 @@ import { formatStat, stats, statLabels, type Card, type Stat } from "../data/car
 import { getCard } from "../game/rules";
 import { ROOM_CODE_PATTERN } from "../online/protocol";
 import { useOnline } from "../online/useOnline";
-import { OmnitrixEmblem } from "./OmnitrixEmblem";
+import { OmnitrixEmblem, RivalEmblem } from "./OmnitrixEmblem";
 
 type CardView = ComponentType<{ card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }>;
 
@@ -52,7 +52,7 @@ export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: C
   const copy = () => navigator.clipboard?.writeText(state.code).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   return <main className="shell subpage fit-page">
     <header className="page-header"><button className="back-link" onClick={exit}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">PRIVATE ROOM · TWO PLAYER</p><h1>Online duel</h1></header>
-    <div className="online-layout"><div className="online-art"><div className="setup-core"><OmnitrixEmblem /></div><span>OPEN CHANNEL</span></div>
+    <div className="online-layout"><div className="online-art"><div className="setup-core"><RivalEmblem /></div><span>OPEN CHANNEL</span></div>
       <section className="online-panel">
         {state.notice && <div className="connection-alert"><Info size={17} /><span><small>{state.notice}</small></span></div>}
         {waiting ? <div className="online-actions">

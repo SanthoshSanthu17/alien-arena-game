@@ -100,7 +100,7 @@ export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now()
 }
 // Arena health: the round's loser takes 10 damage (5 with Guard) and the round's winner recovers 10 (max 100).
 const ROUND_DAMAGE = 10;
-const GUARDED_DAMAGE = 5;
+export const GUARDED_DAMAGE = 5;
 const ROUND_RECOVERY = 10;
 // Ability boost: +12 on the 1-100 stats, -12 on Rank (lower wins), and +12% on Height (ft) and Weight (kg).
 function boosted(stat: Stat, value: number): number {
