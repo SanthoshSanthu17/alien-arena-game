@@ -445,14 +445,10 @@ button:not(:disabled) { cursor: pointer; }
   .card-detail { grid-template-columns: 1fr; gap: 13px; max-height: calc(100dvh - 28px); overflow: auto; padding: 17px; }
   .detail-art { min-height: 170px; max-height: 185px; }
   .setup-panel, .setup-side, .online-panel { padding: 17px; }
-  .mode-choice { grid-template-columns: 1fr; }
   .mode-choice button { min-height: 128px; }
   .setup-side { display: block; }
   .setup-visual { height: 125px; }
   .setup-core { width: 80px; height: 80px; }
-  .difficulty-choice { grid-template-columns: 1fr; }
-  .difficulty-choice button { grid-template-columns: 20px 1fr; align-items: center; }
-  .difficulty-choice button > small { grid-column: 2; }
   .deck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .deck-item { padding: 5px; gap: 6px; }
   .deck-item b { font-size: 12px; }
@@ -499,10 +495,10 @@ button:not(:disabled) { cursor: pointer; }
   .versus-row { flex: 4 1 auto; max-height: 400px; min-height: 0; width: 100%; max-width: none; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   .versus-mark { height: auto; align-self: center; }
   .versus-mark span { width: 28px; height: 28px; font-size: 10px; }
-  .battle-slot { width: 100%; min-height: 0; margin: 0; display: flex; aspect-ratio: auto; }
+  .battle-slot { width: 100%; min-height: 0; margin: 0; display: flex; aspect-ratio: auto; container-type: inline-size; }
   .battle-slot .alien-card { flex: 1 1 auto; min-height: 0; height: auto; padding: 5px 6px; border-radius: 9px; }
   .battle-slot .card-heading { position: absolute; top: 7px; left: 9px; font-size: 10px; text-shadow: 0 1px 3px #000; }
-  .battle-slot .alien-card .artwork, .battle-slot .alien-card .has-photo { flex: 1 1 84px; min-height: 40px !important; margin: 0 0 3px; }
+  .battle-slot .alien-card .artwork, .battle-slot .alien-card .has-photo { flex: 1 1 84px; min-height: 40px !important; max-height: 150cqw; margin: 0 0 3px; }
   .battle-slot .card-name { font-size: 11px; line-height: 1.2; }
   .battle-slot .card-stats { grid-template-columns: 1fr; gap: 0; }
   .battle-slot .mini-stat { padding: 0; font-size: 10px; line-height: 11px; }
@@ -529,6 +525,54 @@ button:not(:disabled) { cursor: pointer; }
   .stat-button b { font-size: 13px; line-height: 1.2; }
   .stat-button small { font-size: 9px; }
   .stat-button svg { display: none; }
+  .shell.fit-page { width: 100%; max-width: 480px; height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 0 14px 8px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; overflow: hidden; }
+  .fit-page .page-header { flex: none; padding: 2px 0 8px; margin-bottom: 0; }
+  .fit-page .page-header .back-link { min-height: 32px; margin: 0 0 2px -10px; font-size: 11px; }
+  .fit-page .page-header .eyebrow { margin-bottom: 3px; font-size: 10px; }
+  .fit-page .page-header h1 { font-size: 22px; }
+  .fit-page .online-layout { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .fit-page .online-art { flex: none; min-height: 0; padding: 8px; display: flex; justify-content: center; align-items: center; gap: 12px; border-radius: 12px; }
+  .fit-page .online-art .setup-core { width: 44px; height: 44px; }
+  .fit-page .online-art > span { position: static; font-size: 10px; }
+  .fit-page .online-panel { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+  .fit-page .online-actions { margin-top: 0; gap: 8px; }
+  .fit-page .online-actions .room-code { padding: 2px 0 2px .25em; }
+  .fit-page .online-panel .button { min-height: 40px; }
+  .fit-page .form-label { font-size: 10px; }
+  .fit-page .form-label input { min-height: 40px; margin-top: 4px; }
+  .fit-page .separator { margin: 0; font-size: 10px; }
+  .fit-page .online-footnote { margin-top: 0; font-size: 10px; line-height: 1.4; }
+  .fit-page .settings-panel { flex: 1; min-height: 0; padding: 0 12px; display: flex; flex-direction: column; }
+  .fit-page .setting-row { flex: 1 1 auto; min-height: 0; padding: 4px 0; gap: 10px; }
+  .fit-page .setting-row b { font-size: 13px; }
+  .fit-page .setting-row small { margin-top: 1px; font-size: 10.5px; line-height: 1.25; }
+  .fit-page .setting-row > div:first-child { min-width: 0; }
+  .fit-page .setting-row-volume { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; }
+  .fit-page .sound-controls { display: contents; }
+  .fit-page .sound-controls .volume-control { grid-column: 1 / -1; grid-row: 2; }
+  .fit-page .volume-control { gap: 8px; }
+  .fit-page .volume-control input { width: 100%; min-height: 24px; flex: 1; }
+  .fit-page .setting-row-volume .volume-control input { width: auto; }
+  .fit-page .setting-row .button { min-height: 0; padding: 6px 10px; font-size: 11px; white-space: nowrap; }
+  .fit-page .status-pill { padding: 4px 8px; font-size: 10px; }
+  .fit-page .version-note { flex: none; margin: 0; padding: 0 2px; font-size: 10px; line-height: 1.35; }
+  .fit-page .setup-layout { flex: 1; min-height: 0; display: flex; }
+  .fit-page .setup-side { display: none; }
+  .fit-page .setup-panel { flex: 1; min-height: 0; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; }
+  .fit-page .setup-panel .eyebrow { margin-bottom: 4px; font-size: 10px; }
+  .fit-page .setup-panel h2 { margin-bottom: 8px; font-size: 15px; }
+  .fit-page .mode-choice { gap: 8px; }
+  .fit-page .mode-choice button { min-height: 0; padding: 10px; gap: 2px; }
+  .fit-page .choice-icon svg { width: 18px; height: 18px; }
+  .fit-page .mode-choice b { margin: 4px 0 2px; font-size: 14px; }
+  .fit-page .mode-choice span { font-size: 11px; line-height: 1.3; }
+  .fit-page .mode-choice small { padding-top: 6px; font-size: 9px; line-height: 1.35; }
+  .fit-page .difficulty-label { margin-top: 12px; }
+  .fit-page .difficulty-choice { gap: 6px; }
+  .fit-page .difficulty-choice button { padding: 8px 6px; gap: 2px; text-align: center; justify-items: center; }
+  .fit-page .difficulty-choice button > small { font-size: 9.5px; line-height: 1.25; }
+  .fit-page .setup-note { margin: 10px 0 0; font-size: 11px; line-height: 1.4; }
+  .fit-page .setup-start { margin-top: 12px; }
 }
 @media (max-width: 480px) and (max-height: 620px) {
   .game-shell .topbar { height: 36px; }
@@ -554,12 +598,11 @@ button:not(:disabled) { cursor: pointer; }
   html:not(.reduced-motion) .omni-pulse { animation: omni-pulse .8s ease-out both; }
 }
 .has-photo::before { inset: -12px; opacity: .55; background: var(--art) center / cover no-repeat; filter: blur(14px) brightness(.55) saturate(1.2); }
-.card-photo { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 4px 8px #0008); }
+.card-photo { position: absolute; z-index: 1; bottom: 0; left: 50%; display: block; height: 100%; width: auto; max-width: none; transform: translateX(-50%); filter: drop-shadow(0 4px 8px #0008); }
 .alien-card .artwork { min-height: 0; }
 .detail-art .artwork-large { min-height: 255px; }
 @media (max-width: 620px) { .card-detail { grid-template-columns: 1fr; } .detail-art { min-height: 300px; } .detail-art .artwork-large { min-height: 300px; } }
 .has-photo { flex: 1 1 0; min-height: 90px !important; }
-.has-photo .card-photo { position: absolute; inset: 0; }
 .alien-card .card-name, .alien-card .card-stats, .alien-card .card-ability, .alien-card .card-heading { flex: none; }
 
 .room-code { font-size: clamp(28px, 9vw, 40px); font-weight: 700; letter-spacing: .12em; text-align: center; color: var(--lime); padding: 10px 0 10px .25em; user-select: all; }

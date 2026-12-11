@@ -50,7 +50,7 @@ export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: C
   const waiting = state.phase === "waiting";
   const busy = state.phase === "connecting";
   const copy = () => navigator.clipboard?.writeText(state.code).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
-  return <main className="shell subpage">
+  return <main className="shell subpage fit-page">
     <header className="page-header"><button className="back-link" onClick={exit}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">PRIVATE ROOM · TWO PLAYER</p><h1>Online duel</h1></header>
     <div className="online-layout"><div className="online-art"><div className="setup-core"><OmnitrixEmblem /></div><span>OPEN CHANNEL</span></div>
       <section className="online-panel">
