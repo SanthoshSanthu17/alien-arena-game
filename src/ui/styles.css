@@ -76,6 +76,8 @@ button:not(:disabled) { cursor: pointer; }
 .button-quiet { color: #c2d0c7; background: transparent; border-color: #3a554c; }
 .button-secondary { color: var(--lime); background: #18251f; border-color: #3b5942; }
 .button-secondary:hover:not(:disabled), .button-quiet:hover:not(:disabled) { border-color: var(--lime); }
+.button-danger { color: #ffb4ad; background: transparent; border-color: #6b3a36; }
+.button-danger:hover:not(:disabled) { color: var(--warning); border-color: var(--warning); }
 .hero-art { position: relative; grid-row: 1; width: 100%; min-height: 250px; display: grid; place-items: center; isolation: isolate; }
 .hero-art::before { content: ""; position: absolute; pointer-events: none; top: -50px; bottom: -50px; left: 50%; width: min(100%, 480px); transform: translateX(-50%); background: radial-gradient(closest-side, #19e65c55 0, #19e65c22 45%, transparent 100%); }
 .hero-emblem { position: relative; z-index: 1; width: clamp(140px, 42vw, 180px); height: clamp(140px, 42vw, 180px); }
@@ -181,6 +183,10 @@ button:not(:disabled) { cursor: pointer; }
 .history-modal { width: min(420px, 100%); max-height: calc(100dvh - 40px); overflow: auto; padding: 16px 18px 8px; }
 .history-modal .panel-heading { padding-right: 40px; }
 .history-modal .modal-close { top: 8px; right: 8px; min-width: 36px; min-height: 36px; }
+.leave-modal { width: min(340px, 100%); padding: 20px 18px 18px; display: grid; gap: 10px; text-align: center; }
+.leave-modal h3 { margin: 0; font-size: 14px; letter-spacing: var(--track-wide); }
+.leave-modal p { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.leave-modal .button { width: 100%; }
 .detail-art { min-height: 255px; display: flex; }
 .artwork-large { min-height: 100%; width: 100%; }
 .detail-copy { padding-top: 5px; text-align: center; }
@@ -264,6 +270,9 @@ button:not(:disabled) { cursor: pointer; }
 .battle-title span { font-size: 11px; letter-spacing: var(--track-wide); color: #8da396; }
 .battle-title b { font-size: 12px; letter-spacing: var(--track-wide); }
 .game-shell { max-width: 1020px; }
+.game-shell .topbar { display: grid; grid-template-columns: 1fr auto 1fr; }
+.game-shell .back-link { justify-self: start; }
+.game-shell .topbar-right { justify-self: end; gap: 10px; }
 .battle-score { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: center; text-align: center; padding: 14px 0 12px; }
 .fighter { display: grid; gap: 3px; justify-items: center; }
 .fighter > span { color: #9bb0a2; font-size: 11px; letter-spacing: var(--track-wide); font-weight: 700; }
@@ -278,12 +287,13 @@ button:not(:disabled) { cursor: pointer; }
 .resource-row { display: flex; gap: 7px; align-items: center; font-size: 12px; color: #d3e0d5; }
 .resource-row svg:first-child { color: var(--warning); }
 .resource-row svg:nth-of-type(2) { color: var(--hazard); margin-left: 4px; }
-.battle-arena { padding: 16px 19px 18px; border: 1px solid #2c443a; border-radius: 15px; background: radial-gradient(ellipse at 50% 15%, #21352b, transparent 59%), linear-gradient(135deg, #111e1b, #0c1513); box-shadow: inset 0 0 40px #95ff4e05; }
+.battle-arena { padding: 6px 0 0; }
 .arena-labels { display: grid; grid-template-columns: 1fr 1fr; text-align: center; color: #8ca094; font-size: 11px; letter-spacing: var(--track-wide); padding-bottom: 7px; }
 .versus-row { display: grid; grid-template-columns: minmax(0, 1fr) 68px minmax(0, 1fr); align-items: center; max-width: 660px; margin: 0 auto; }
 .battle-slot { width: min(100%, 224px); aspect-ratio: .75; margin: auto; }
 .battle-slot .alien-card { width: 100%; height: 100%; aspect-ratio: auto; }
 .battle-slot .alien-card .artwork { min-height: 55px; }
+.battle-slot .alien-card .has-photo { min-height: 52px !important; }
 @keyframes card-reveal { from { opacity: .35; transform: perspective(500px) rotateY(80deg); } to { opacity: 1; transform: perspective(500px) rotateY(0); } }
 .battle-arena.is-revealed .battle-slot .alien-card { animation: card-reveal .38s ease-out both; }
 .versus-mark { display: grid; place-items: center; position: relative; height: 64px; }
@@ -299,7 +309,8 @@ button:not(:disabled) { cursor: pointer; }
 .ability-toggle.ability-active { border-color: var(--hazard); box-shadow: var(--glow-hazard); }
 .ability-toggle.ability-active .ability-state { color: var(--hazard); }
 .result-banner { max-width: 630px; margin: 4px auto 9px; text-align: center; font-size: 12px; color: var(--lime); padding: 8px; border: 1px solid #567442; background: #a4ff4f0b; border-radius: 8px; }
-.stat-picker { max-width: 660px; margin: 3px auto 0; }
+.reveal-button { width: 100%; margin-top: 8px; }
+.stat-picker { max-width: 660px; margin: 14px auto 0; }
 .stat-picker-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 7px; }
 .stat-picker-heading span { font-size: 11px; color: #c3d2c7; letter-spacing: var(--track-wide); font-weight: 700; }
 .stat-picker-heading small { font-size: 11px; color: #8ea296; }
@@ -309,14 +320,8 @@ button:not(:disabled) { cursor: pointer; }
 .stat-button span { font-size: 11px; }
 .stat-button b { font-size: 15px; color: var(--lime); }
 .stat-button svg { grid-column: 2; grid-row: 1 / span 2; color: #83988a; }
-.combat-log { margin: 12px 0 0; border: 1px solid #293e36; border-radius: 9px; background: #0e1816; }
-.combat-log summary { min-height: 44px; padding: 0 13px; display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: 11px; letter-spacing: var(--track-wide); color: #a9bdb0; }
-.combat-log summary::-webkit-details-marker { display: none; }
-.combat-log summary svg:last-child { margin-left: auto; }
-.combat-log > div { max-height: 150px; overflow: auto; padding: 0 13px 9px; }
-.combat-log p, .result-details p { color: #8fa397; font-size: 12px; border-top: 1px solid #283b34; padding-top: 7px; margin: 7px 0; }
-.quit-match { display: block; margin: 12px auto 0; min-height: 44px; border: 0; background: transparent; color: #8e9e94; font-size: 11px; letter-spacing: var(--track-wide); }
-.quit-match:hover { color: var(--warning); }
+.log-modal p, .result-details p { color: #8fa397; font-size: 12px; border-top: 1px solid #283b34; padding-top: 7px; margin: 7px 0; }
+.log-modal p:first-of-type { border-top: 0; }
 .online-layout { display: grid; grid-template-columns: .8fr 1.2fr; gap: 16px; }
 .online-art { position: relative; min-height: 390px; border: 1px solid #2d473c; border-radius: 14px; background: radial-gradient(circle at 50% 43%, #25472e 0, #13241e 30%, #0d1715 69%); display: grid; place-items: center; overflow: hidden; }
 .online-art .setup-core { width: 140px; height: 140px; }
@@ -372,7 +377,6 @@ button:not(:disabled) { cursor: pointer; }
   .shell { width: calc(100% - 40px); }
   .collection-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .deck-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .stat-grid { grid-template-columns: repeat(4, 1fr); }
   .setup-layout { grid-template-columns: 1fr; }
   .setup-side { display: grid; grid-template-columns: 190px 1fr; column-gap: 18px; }
   .setup-visual { grid-row: span 3; }
@@ -466,25 +470,72 @@ button:not(:disabled) { cursor: pointer; }
   .result-stats div:nth-child(2n) { border-right: 0; }
   .result-actions { flex-direction: column; }
   .result-actions .button { width: 100%; }
-  .battle-score { grid-template-columns: 1fr 55px 1fr; padding: 11px 0; }
-  .battle-arena { padding: 12px 9px; }
-  .game-shell { padding-bottom: max(175px, calc(160px + env(safe-area-inset-bottom))); }
-  .stat-picker { position: fixed; z-index: 30; left: max(14px, env(safe-area-inset-left)); right: max(14px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); max-width: none; margin: 0; padding: 10px; border: 1px solid #41604d; border-radius: 12px; background: rgba(10, 19, 17, .97); box-shadow: 0 -12px 34px #0008; backdrop-filter: blur(12px); }
-  .versus-row { grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr); }
-  .versus-mark span { width: 32px; height: 32px; }
-  .battle-slot { max-width: 185px; }
-  .versus-mark span { width: 31px; height: 31px; font-size: 11px; }
   .stat-grid { grid-template-columns: repeat(4, 1fr); }
-  .stat-button { grid-template-columns: 1fr; min-height: 50px; padding: 6px 4px; }
-  .stat-button svg { display: none; }
-  .stat-picker-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .sound-controls { flex-wrap: wrap; justify-content: flex-end; }
   .volume-control input { width: 70px; }
 }
 @media (max-width: 480px) {
   .shell.home-shell { width: 100%; max-width: 480px; height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 0 14px 4px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .shell.game-shell { width: 100%; max-width: 480px; height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); padding: 0 8px 6px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; overflow: hidden; }
+  .game-shell .topbar { flex: none; height: 40px; }
+  .game-shell .icon-button { min-width: 34px; min-height: 34px; border-radius: 9px; }
+  .game-shell .back-link { min-height: 34px; gap: 5px; font-size: 11px; }
+  .game-shell .topbar-right { gap: 6px; }
+  .battle-title span { font-size: 9px; }
+  .battle-title b { font-size: 11px; }
+  .battle-score { flex: none; grid-template-columns: 1fr 50px 1fr; padding: 2px 0; }
+  .fighter { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 1px 6px; }
+  .fighter > span { grid-column: 1 / -1; font-size: 9px; }
+  .fighter > b { font-size: 14px; }
+  .fighter > b small { font-size: 8px; }
+  .resource-row { gap: 4px; font-size: 11px; }
+  .resource-row svg { width: 12px; height: 12px; }
+  .resource-row svg:nth-of-type(2) { margin-left: 2px; }
+  .pot-counter { width: 50px; height: 34px; gap: 0; }
+  .pot-counter span, .pot-counter small { font-size: 8px; }
+  .pot-counter b { font-size: 13px; }
+  .battle-arena { flex: 1 1 0; min-height: 0; padding: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; overflow-y: auto; }
+  .arena-labels { flex: none; padding: 0; font-size: 9px; }
+  .versus-row { flex: 0 1 auto; min-height: 0; width: 100%; max-width: none; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .versus-mark { height: auto; align-self: center; }
+  .versus-mark span { width: 28px; height: 28px; font-size: 10px; }
+  .battle-slot { width: 100%; min-height: 0; margin: 0; display: flex; aspect-ratio: auto; }
+  .battle-slot .alien-card { flex: 1 1 auto; min-height: 0; height: auto; padding: 5px 6px; border-radius: 9px; }
+  .battle-slot .card-heading { position: absolute; top: 7px; left: 9px; font-size: 10px; text-shadow: 0 1px 3px #000; }
+  .battle-slot .alien-card .artwork, .battle-slot .alien-card .has-photo { flex: 1 1 84px; min-height: 40px !important; max-height: 84px; margin: 0 0 3px; }
+  .battle-slot .card-name { font-size: 11px; line-height: 1.2; }
+  .battle-slot .card-stats { grid-template-columns: 1fr; gap: 0; }
+  .battle-slot .mini-stat { padding: 0; font-size: 10px; line-height: 11px; }
+  .battle-slot .mini-stat b { font-size: 10px; }
+  .battle-slot .card-ability { margin-top: 2px; font-size: 10px; }
+  .battle-slot .card-ability span { font-size: 9px; }
+  .battle-slot .back-emblem { width: 44px; height: 44px; }
+  .turn-banner { flex: none; align-self: center; max-width: 100%; min-height: 24px; padding: 0 12px; gap: 6px; overflow: hidden; border: 1px solid #2c443a; border-radius: 999px; background: #0e1a16; font-size: clamp(9px, 2.7vw, 10px); letter-spacing: .04em; white-space: nowrap; }
+  .result-banner { flex: none; max-width: none; margin: 0; padding: 4px 8px; font-size: 11px; line-height: 1.2; }
+  .ability-toggle { flex: none; max-width: none; margin: 0; padding: 4px 10px; gap: 8px; border-radius: 8px; }
+  .ability-toggle svg { flex: none; width: 14px; height: 14px; }
+  .ability-toggle > span:nth-child(2) { min-width: 0; }
+  .ability-toggle b { font-size: 11px; line-height: 1.15; }
+  .ability-toggle small { margin-top: 1px; overflow: hidden; font-size: 9.5px; line-height: 1.15; text-overflow: ellipsis; white-space: nowrap; }
+  .ability-toggle .ability-state { flex: none; font-size: 9px; }
+  .reveal-button { flex: none; min-height: 36px; margin-top: 0; }
+  .stat-picker { flex: none; max-width: none; margin: 0; padding: 6px; border: 1px solid #41604d; border-radius: 12px; background: #0a1311f7; box-shadow: 0 -8px 24px #0006; }
+  .stat-picker-heading { gap: 8px; margin-bottom: 4px; }
+  .stat-picker-heading span { font-size: 9.5px; white-space: nowrap; }
+  .stat-picker-heading small { overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+  .stat-grid { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .stat-button { grid-template-columns: 1fr; justify-items: center; gap: 0; min-height: 40px; padding: 3px 2px; border-radius: 7px; text-align: center; }
+  .stat-button span { font-size: 9.5px; }
+  .stat-button b { font-size: 13px; line-height: 1.2; }
+  .stat-button small { font-size: 9px; }
+  .stat-button svg { display: none; }
 }
 @media (max-width: 480px) and (max-height: 620px) {
+  .game-shell .topbar { height: 36px; }
+  .ability-toggle { padding: 3px 10px; }
+  .ability-toggle > span:nth-child(2) { display: flex; align-items: baseline; gap: 6px; }
+  .ability-toggle b { flex: none; }
+  .ability-toggle small { flex: 1 1 auto; min-width: 0; margin-top: 0; }
   .home-shell { gap: 4px; }
   .hero-description, .hero-index { display: none; }
   .hero-actions { margin-top: 8px; }
@@ -492,16 +543,6 @@ button:not(:disabled) { cursor: pointer; }
 }
 @media (max-width: 360px) {
   .shell { width: calc(100% - 22px); }
-  .battle-arena { padding-left: 6px; padding-right: 6px; }
-  .versus-row { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); gap: 0; }
-  .battle-slot { width: 100%; max-width: none; aspect-ratio: .5; }
-  .versus-mark { height: 36px; }
-  .versus-mark span { width: 26px; height: 26px; font-size: 11px; }
-  .opponent-label { flex-direction: column; gap: 0; line-height: 1.1; font-size: 12px !important; }
-  .battle-slot .card-compact { padding: 5px; }
-  .battle-slot .card-compact .artwork { min-height: 50px; }
-  .battle-slot .card-compact .card-stats { grid-template-columns: 1fr; gap: 1px; }
-  .battle-slot .card-compact .mini-stat { padding: 1px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -519,15 +560,11 @@ button:not(:disabled) { cursor: pointer; }
 .has-photo::before { inset: -12px; opacity: .55; background: var(--art) center / cover no-repeat; filter: blur(14px) brightness(.55) saturate(1.2); }
 .card-photo { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 4px 8px #0008); }
 .alien-card .artwork { min-height: 0; }
-.battle-slot .alien-card .artwork { min-height: 55px; }
 .detail-art .artwork-large { min-height: 255px; }
 @media (max-width: 620px) { .card-detail { grid-template-columns: 1fr; } .detail-art { min-height: 300px; } .detail-art .artwork-large { min-height: 300px; } }
 .has-photo { flex: 1 1 0; min-height: 90px !important; }
 .has-photo .card-photo { position: absolute; inset: 0; }
 .alien-card .card-name, .alien-card .card-stats, .alien-card .card-ability, .alien-card .card-heading { flex: none; }
-
-.battle-slot .alien-card .has-photo { min-height: 52px !important; }
-@media (max-width: 620px) { .battle-slot { aspect-ratio: .52; } }
 
 .room-code { font-size: clamp(28px, 9vw, 40px); font-weight: 700; letter-spacing: .12em; text-align: center; color: var(--lime); padding: 10px 0 10px .25em; user-select: all; }
 .online-actions .hint { text-align: center; opacity: .75; font-size: 13px; }

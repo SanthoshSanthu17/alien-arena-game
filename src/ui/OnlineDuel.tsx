@@ -40,10 +40,10 @@ export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: C
           {state.notice && <p>{state.notice}</p>}
           <button className="button button-primary" onClick={exit}>RETURN TO HUB <ArrowRight size={15} /></button>
         </div>}
-        {!done && <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>Higher wins · lower rank wins</small></div>
-          <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!view.yourTurn || !!reveal} onClick={() => pick(stat)}><span>{statLabels[stat]}</span><b>{mine ? formatStat(stat, stat === "rank" ? mine.rank : mine[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
-        </div>}
       </section>
+      {!done && <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>Higher wins · lower rank wins</small></div>
+        <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!view.yourTurn || !!reveal} onClick={() => pick(stat)}><span>{statLabels[stat]}</span><b>{mine ? formatStat(stat, stat === "rank" ? mine.rank : mine[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
+      </div>}
     </main>;
   }
 

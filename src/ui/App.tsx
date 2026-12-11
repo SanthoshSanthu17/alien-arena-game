@@ -122,6 +122,7 @@ function App() {
   const [message, setMessage] = useState("");
   const [tutorialStep, setTutorialStep] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
 
   useEffect(() => {
@@ -135,6 +136,12 @@ function App() {
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [historyOpen]);
+  useEffect(() => {
+    if (!battlePanel) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setBattlePanel(null); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [battlePanel]);
   useEffect(() => { localStorage.setItem(profileKey, JSON.stringify(profile)); }, [profile]);
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
   useEffect(() => {
@@ -216,6 +223,7 @@ function App() {
     setRevealedStat(null);
     setRevealedCards(null);
     setPendingStat(null);
+    setBattlePanel(null);
     setMessage("Choose a stat. Higher wins, except rank: lower wins.");
     setScreen("battle");
     storeGame(next).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Unable to save match."));
@@ -310,6 +318,15 @@ function App() {
     playUiTone("reward", settings.volume, settings.sound);
   };
   const setScreenWithNav = (next: Screen) => { setMessage(""); setScreen(next); };
+  // Leaving keeps the autosave so the hub can continue the match; forfeiting discards it.
+  const leaveMatch = () => { setBattlePanel(null); setScreenWithNav("home"); };
+  const forfeitMatch = () => {
+    setBattlePanel(null);
+    setSavedGame(null);
+    setGame(null);
+    setScreenWithNav("home");
+    clearGame().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear the forfeited match save."));
+  };
   const home = () => <main className="shell home-shell">
     <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><OmnitrixEmblem /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
       <div className="topbar-right"><span className="online-indicator"><i /> OFFLINE READY</span><button className="icon-button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon size={19} />{profile.history.length > 0 && <span className="icon-badge" aria-hidden="true">{profile.history.length}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
@@ -354,6 +371,7 @@ function App() {
     const playerCard = revealed && revealedCards ? revealedCards.player : player.deck[0] ? getCard(player.deck[0].cardId) : null;
     const opponentCard = revealed && revealedCards ? revealedCards.opponent : opponent.deck[0] ? getCard(opponent.deck[0].cardId) : null;
     const isPlayerTurn = game.currentPlayer === "player";
+    const roundsPlayed = Math.max(0, game.round - 1);
     const affordable = playerCard && player.energy + 1 >= playerCard.ability.cost;
     const waitingForReveal = game.mode === "arena" && game.status === "playing" && !isPlayerTurn && !revealed && pendingStat !== null;
     // Hint numbers belong to the round they were bought in: game.round moves on as soon as a round is played, so they vanish then.
@@ -363,26 +381,38 @@ function App() {
     const bestStat = odds ? stats.find((stat) => odds[stat] === bestOdds) ?? null : null;
     const hintNote = !odds ? "See your win chances before you choose" : waitingForReveal && pendingStat ? `Your chance on ${statLabels[pendingStat].toUpperCase()}: ${odds[pendingStat]}%` : bestStat ? `Best chance: ${statLabels[bestStat].toUpperCase()} ${bestOdds}%` : "";
     return <main className="shell game-shell">
-      <header className="topbar"><button className="back-link" onClick={() => { setScreenWithNav("home"); }}><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></header>
+      <header className="topbar"><button className="back-link" onClick={() => setBattlePanel("leave")} aria-haspopup="dialog"><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div>
+        <div className="topbar-right"><button className="icon-button" onClick={() => setBattlePanel("log")} aria-haspopup="dialog" aria-label={`Combat log, ${roundsPlayed} ${roundsPlayed === 1 ? "round" : "rounds"} played`}><BookOpen size={18} />{roundsPlayed > 0 && <span className="icon-badge" aria-hidden="true">{roundsPlayed > 99 ? "99+" : roundsPlayed}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></div></header>
       <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {player.health} <Zap size={13} /> {player.energy}/5</div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {opponent.health} <Zap size={13} /> {opponent.energy}/5</div>}</div></div>
       <section className={`battle-arena ${revealed ? "is-revealed" : ""}`}>
         <div className="arena-labels"><span>YOUR CARD</span><span>RIVAL CARD</span></div>
         <div className="versus-row"><div className="battle-slot"><AlienCard card={playerCard} compact selectedStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} /></div><div className="versus-mark"><span>VS</span><i /></div><div className="battle-slot"><AlienCard card={opponentCard} hidden={!revealed} compact selectedStat={revealed ? revealedStat : null} /></div></div>
-        <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM YOUR ABILITY, THEN REVEAL` : "OPPONENT IS DECIDING"}</div>
+        {revealed
+          ? <div className="result-banner" role="status">{message}</div>
+          : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
         {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !affordable} onClick={() => setSelectedAbility((value) => !value)}>
           <Zap size={16} /><span><b>{playerCard.ability.name}</b><small>{playerCard.ability.description} · {playerCard.ability.cost} ENERGY</small></span><span className="ability-state">{selectedAbility ? "ARMED" : affordable ? "ACTIVATE" : "LOW ENERGY"}</span>
         </button>}
         {game.mode === "arena" && playerCard && <button className={`ability-toggle ${hintBought ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !canBuyHint(game, "player")} onClick={buyPlayerHint}>
           <CircleHelp size={16} /><span><b>HINT · {HINT_COST} ENERGY</b><small>{hintNote}</small></span><span className="ability-state">{hintBought ? "USED" : player.energy >= HINT_COST ? "BUY" : "LOW ENERGY"}</span>
         </button>}
-        {waitingForReveal && <button className="button button-primary" style={{ width: "100%", marginTop: 8 }} onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
-        {revealed && <div className="result-banner" role="status">{message}</div>}
-        <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Ability bonuses apply"}</small></div>
-          <div className="stat-grid">{stats.map((stat) => <button key={stat} className={`stat-button ${odds && isPlayerTurn && stat === bestStat ? "stat-best" : ""}`} disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} />{odds && isPlayerTurn && <small>{odds[stat]}%</small>}</button>)}</div>
-        </div>
+        {waitingForReveal && <button className="button button-primary reveal-button" onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
       </section>
-      <details className="combat-log"><summary><BookOpen size={15} /> COMBAT LOG <ChevronDown size={14} /></summary><div>{game.log.slice(0, 10).map((line, index) => <p key={`${index}-${line}`}>{line}</p>)}</div></details>
-      <button className="quit-match" onClick={() => { setSavedGame(null); setGame(null); setScreenWithNav("home"); clearGame().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear the forfeited match save.")); }}>FORFEIT & RETURN TO HUB</button>
+      <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Ability bonuses apply"}</small></div>
+        <div className="stat-grid">{stats.map((stat) => <button key={stat} className={`stat-button ${odds && isPlayerTurn && stat === bestStat ? "stat-best" : ""}`} disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} />{odds && isPlayerTurn && <small>{odds[stat]}%</small>}</button>)}</div>
+      </div>
+      {battlePanel === "log" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal history-modal log-modal" role="dialog" aria-modal="true" aria-labelledby="combat-log-title" onClick={(event) => event.stopPropagation()}>
+        <div className="panel-heading"><h3 id="combat-log-title">Combat log</h3><span>{game.log.length} {game.log.length === 1 ? "ENTRY" : "ENTRIES"}</span></div>
+        <button className="icon-button modal-close" onClick={() => setBattlePanel(null)} aria-label="Close combat log" autoFocus>×</button>
+        {game.log.map((line, index) => <p key={`${index}-${line}`}>{line}</p>)}
+      </section></div>}
+      {battlePanel === "leave" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-copy" onClick={(event) => event.stopPropagation()}>
+        <h3 id="leave-title">Leave this match?</h3>
+        <p id="leave-copy">Your progress is saved automatically, so you can continue from the hub. Forfeiting discards this match.</p>
+        <button className="button button-primary" onClick={() => setBattlePanel(null)} autoFocus>KEEP PLAYING</button>
+        <button className="button button-quiet" onClick={leaveMatch}>SAVE & EXIT TO HUB</button>
+        <button className="button button-danger" onClick={forfeitMatch}>FORFEIT & RETURN TO HUB</button>
+      </section></div>}
     </main>;
   };
 
