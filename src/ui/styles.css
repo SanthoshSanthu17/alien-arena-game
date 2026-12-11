@@ -303,7 +303,7 @@ button:not(:disabled) { cursor: pointer; }
 .stat-picker-heading small { font-size: 11px; color: #8ea296; }
 .stat-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .stat-button { min-height: 55px; display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; gap: 1px 5px; padding: 7px 8px; color: #a9bdb0; background: #17231f; border: 1px solid #344b40; border-radius: 8px; }
-.stat-button:hover:not(:disabled) { border-color: var(--lime); color: var(--text); background: #203023; }
+.stat-button:hover:not(:disabled), .stat-button.stat-best { border-color: var(--lime); color: var(--text); background: #203023; }
 .stat-button span { font-size: 11px; }
 .stat-button b { font-size: 15px; color: var(--lime); }
 .stat-button svg { grid-column: 2; grid-row: 1 / span 2; color: #83988a; }

@@ -11,7 +11,8 @@ import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { OnlineDuel } from "./OnlineDuel";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
-  aiWantsAbility, chooseAiStat, createGame, getCard, playRound, type Difficulty, type GameState, type Mode,
+  aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, hasBoughtHint, hintOdds, HINT_COST, playRound,
+  type Difficulty, type GameState, type Mode,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
 
@@ -171,8 +172,10 @@ function App() {
       const opponentCard = current.players[1].deck[0];
       const playerCard = current.players[0].deck[0];
       if (!opponentCard || !playerCard) return;
-      const [stat, rngState] = chooseAiStat(opponentCard.cardId, current.difficulty, current.rngState);
-      current = { ...current, rngState };
+      // Arena Medium/Hard may buy a hint first; otherwise this is the same stat choice as before.
+      const turn = chooseAiTurn(current);
+      const stat = turn.stat;
+      current = turn.state;
       if (current.mode === "arena") {
         // Arena: the computer shows its stat and waits, so you can arm your ability and then press REVEAL.
         setGame(current);
@@ -238,6 +241,20 @@ function App() {
       window.setTimeout(() => setRevealed(false), settings.roundPause * 1000);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "That move could not be played.");
+    }
+  };
+  // Arena hint: pays 1 stored energy once per round, on your turn or while the computer's stat is waiting for REVEAL.
+  const buyPlayerHint = async () => {
+    if (!game || revealed || game.status !== "playing") return;
+    if (game.currentPlayer !== "player" && pendingStat === null) return;
+    const next = buyHint(game, "player");
+    if (next === game) return;
+    setGame(next);
+    try {
+      await saveGame(next);
+      setSavedGame(next);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save match.");
     }
   };
   // Arena, computer's turn: the computer has shown its stat. You may arm your ability, then press REVEAL.
@@ -329,6 +346,12 @@ function App() {
     const isPlayerTurn = game.currentPlayer === "player";
     const affordable = playerCard && player.energy + 1 >= playerCard.ability.cost;
     const waitingForReveal = game.mode === "arena" && game.status === "playing" && !isPlayerTurn && !revealed && pendingStat !== null;
+    // Hint numbers belong to the round they were bought in: game.round moves on as soon as a round is played, so they vanish then.
+    const hintBought = game.mode === "arena" && hasBoughtHint(game, "player");
+    const odds = hintBought && !revealed ? hintOdds(game, "player") : null;
+    const bestOdds = odds ? Math.max(...stats.map((stat) => odds[stat])) : 0;
+    const bestStat = odds ? stats.find((stat) => odds[stat] === bestOdds) ?? null : null;
+    const hintNote = !odds ? "See your win chances before you choose" : waitingForReveal && pendingStat ? `Your chance on ${statLabels[pendingStat].toUpperCase()}: ${odds[pendingStat]}%` : bestStat ? `Best chance: ${statLabels[bestStat].toUpperCase()} ${bestOdds}%` : "";
     return <main className="shell game-shell">
       <header className="topbar"><button className="back-link" onClick={() => { setScreenWithNav("home"); }}><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></header>
       <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {player.health} <Zap size={13} /> {player.energy}/5</div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {opponent.health} <Zap size={13} /> {opponent.energy}/5</div>}</div></div>
@@ -339,10 +362,13 @@ function App() {
         {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !affordable} onClick={() => setSelectedAbility((value) => !value)}>
           <Zap size={16} /><span><b>{playerCard.ability.name}</b><small>{playerCard.ability.description} · {playerCard.ability.cost} ENERGY</small></span><span className="ability-state">{selectedAbility ? "ARMED" : affordable ? "ACTIVATE" : "LOW ENERGY"}</span>
         </button>}
+        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${hintBought ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !canBuyHint(game, "player")} onClick={buyPlayerHint}>
+          <CircleHelp size={16} /><span><b>HINT · {HINT_COST} ENERGY</b><small>{hintNote}</small></span><span className="ability-state">{hintBought ? "USED" : player.energy >= HINT_COST ? "BUY" : "LOW ENERGY"}</span>
+        </button>}
         {waitingForReveal && <button className="button button-primary" style={{ width: "100%", marginTop: 8 }} onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
         {revealed && <div className="result-banner" role="status">{message}</div>}
         <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Ability bonuses apply"}</small></div>
-          <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
+          <div className="stat-grid">{stats.map((stat) => <button key={stat} className={`stat-button ${odds && isPlayerTurn && stat === bestStat ? "stat-best" : ""}`} disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} />{odds && isPlayerTurn && <small>{odds[stat]}%</small>}</button>)}</div>
         </div>
       </section>
       <details className="combat-log"><summary><BookOpen size={15} /> COMBAT LOG <ChevronDown size={14} /></summary><div>{game.log.slice(0, 10).map((line, index) => <p key={`${index}-${line}`}>{line}</p>)}</div></details>

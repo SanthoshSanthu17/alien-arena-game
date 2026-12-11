@@ -18,6 +18,18 @@ The offline game uses local functions only:
 - `chooseAiStat(cardId, difficulty, seed)`: the computer's stat choice.
 - `aiWantsAbility(state, stat)`: whether the computer spends energy on its
   Boost or Guard this round (never on Easy or in Classic).
+- `hintOdds(state, who)`: Arena hint odds. For each of the 7 stats, the
+  integer percentage (0-100) that `who`'s current top card clearly beats a card
+  from the other deck (ties are not wins, abilities ignored). Returns only the
+  percentages, never a card or the deck order.
+- `buyHint(state, who)`: pays `HINT_COST` (1) stored energy and returns a new
+  state with a log line and `hintRound` set. It returns the same state object,
+  unchanged, when a hint is not allowed (not Arena, match over, no stored
+  energy, or already bought this round). `canBuyHint` and `hasBoughtHint` are
+  the matching checks.
+- `aiWantsHint(state)` / `chooseAiTurn(state)`: the computer's hint decision
+  (Medium and Hard, own turn only) and its stat choice for the turn; without a
+  hint it equals `chooseAiStat()`.
 - `formatStat(stat, value)`: shows Height as feet (`5.6 ft`) and Weight as
   kilograms (`60 kg`).
 - `saveGame(state)` / `loadGame()`: offline match save.

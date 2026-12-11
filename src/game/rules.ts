@@ -1,4 +1,4 @@
-import { cards, formatStat, statLabels, type Card, type Stat } from "../data/cards";
+import { cards, formatStat, statLabels, stats, type Card, type Stat } from "../data/cards";
 
 export type Mode = "classic" | "arena";
 export type Difficulty = "easy" | "medium" | "hard";
@@ -23,6 +23,8 @@ export interface GameState {
   winner: "player" | "opponent" | "draw" | null;
   log: string[];
   rngState: number;
+  // Arena hints: the round number in which each side last bought a hint (older saves do not have this).
+  hintRound?: { player?: number; opponent?: number };
 }
 export interface RoundResult {
   state: GameState;
@@ -133,6 +135,46 @@ export function compareValues(playerValue: number, opponentValue: number, stat: 
   if (stat === "rank") return playerValue < opponentValue ? "player" : "opponent";
   return playerValue > opponentValue ? "player" : "opponent";
 }
+// Arena hint: costs 1 stored energy, once per side per round. It only reveals win percentages, never a card or the deck order.
+export const HINT_COST = 1;
+export type HintOdds = Record<Stat, number>;
+// For each stat: the chance (0-100, whole number) that `who`'s current top card clearly beats a card taken from the other
+// side's deck as it is now (their hidden top card included, the pot excluded). Ties do not count as wins, abilities are ignored.
+// The result depends only on which cards are in the other deck, never on their order.
+export function hintOdds(state: GameState, who: "player" | "opponent"): HintOdds {
+  const mine = state.players[who === "player" ? 0 : 1];
+  const theirs = state.players[who === "player" ? 1 : 0];
+  const odds = {} as HintOdds;
+  const top = mine.deck[0];
+  const rivals = theirs.deck.map((entry) => getCard(entry.cardId));
+  const card = top ? getCard(top.cardId) : null;
+  for (const stat of stats) {
+    if (!card || !rivals.length) { odds[stat] = 0; continue; }
+    const mineValue = stat === "rank" ? card.rank : card[stat];
+    const wins = rivals.filter((rival) => compareValues(mineValue, stat === "rank" ? rival.rank : rival[stat], stat) === "player").length;
+    odds[stat] = Math.round((wins / rivals.length) * 100);
+  }
+  return odds;
+}
+export function hasBoughtHint(state: GameState, who: "player" | "opponent"): boolean {
+  return state.hintRound?.[who] === state.round;
+}
+export function canBuyHint(state: GameState, who: "player" | "opponent"): boolean {
+  if (state.mode !== "arena" || state.status !== "playing") return false;
+  const side = state.players[who === "player" ? 0 : 1];
+  return side.energy >= HINT_COST && side.deck.length > 0 && !hasBoughtHint(state, who);
+}
+// Pays for a hint. Returns a new state, or the same state object untouched when a hint is not allowed.
+export function buyHint(state: GameState, who: "player" | "opponent"): GameState {
+  if (!canBuyHint(state, who)) return state;
+  const next: GameState = structuredClone(state);
+  const side = next.players[who === "player" ? 0 : 1];
+  side.energy -= HINT_COST;
+  next.hintRound = { ...next.hintRound, [who]: next.round };
+  next.log.unshift(`${side.name} used a hint (-${HINT_COST} energy)`);
+  next.log = next.log.slice(0, 30);
+  return next;
+}
 export function playRound(
   original: GameState, stat: Stat, options: { playerAbility?: boolean; opponentAbility?: boolean } = {},
 ): RoundResult {
@@ -238,4 +280,27 @@ export function chooseAiStat(cardId: string, difficulty: Difficulty, seed: numbe
   const top = values.slice(0, 2);
   const [random, next] = nextRandom(seed);
   return [top[Math.floor(random * top.length)].stat, next];
+}
+
+export function aiWantsHint(state: GameState): boolean {
+  if (state.mode !== "arena" || state.difficulty === "easy" || state.currentPlayer !== "opponent") return false;
+  if (!canBuyHint(state, "opponent")) return false;
+  if (state.difficulty === "hard") return true;
+  const entry = state.players[1].deck[0];
+  return !!entry && state.players[1].energy - HINT_COST + 1 >= getCard(entry.cardId).ability.cost;
+}
+
+export function chooseAiTurn(original: GameState): { state: GameState; stat: Stat; hinted: boolean } {
+  const entry = original.players[1].deck[0];
+  const [fallback, rngState] = chooseAiStat(entry.cardId, original.difficulty, original.rngState);
+  if (!aiWantsHint(original)) return { state: { ...original, rngState }, stat: fallback, hinted: false };
+  const state = { ...buyHint(original, "opponent"), rngState };
+  const odds = hintOdds(state, "opponent");
+  const best = Math.max(...stats.map((stat) => odds[stat]));
+  const tied = stats.filter((stat) => odds[stat] === best);
+  if (tied.includes(fallback)) return { state, stat: fallback, hinted: true };
+  const card = getCard(entry.cardId);
+  const value = (stat: Stat) => stat === "rank" ? 53 - card.rank : stat === "height" || stat === "weight" ? sizeScore(stat, card[stat]) : card[stat];
+  const stat = tied.reduce((top, next) => value(next) > value(top) ? next : top);
+  return { state, stat, hinted: true };
 }

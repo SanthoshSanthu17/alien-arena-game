@@ -28,7 +28,8 @@ connection after the initial app bundle is loaded.
 - **Arena:** you are dealt 26 cards that depend on difficulty (you get 70% of
   the 26 best cards on Easy, 50% on Medium, 30% on Hard, reshuffled every
   match), then play with health, energy, and card abilities. See
-  [docs/RULES.md](docs/RULES.md).
+  [docs/RULES.md](docs/RULES.md). In Arena you can also pay 1 energy per round
+  for a Hint that shows your win chance on each stat.
 - **Computer:** Easy is seeded random; Medium and Hard use visible-card stat
   heuristics. The Hard setting is not a search/Monte Carlo agent.
 - **Online duel:** create a private room, share the 6-character code, and a second

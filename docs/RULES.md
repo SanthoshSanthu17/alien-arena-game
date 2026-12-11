@@ -78,6 +78,35 @@ regenerates. The damage, guard damage, and recovery numbers are the constants
 `ROUND_DAMAGE`, `GUARDED_DAMAGE`, and `ROUND_RECOVERY` at the top of
 `src/game/rules.ts`. No hidden card or future deck order is read by the computer.
 
+## Hint (Arena only)
+
+A hint shows your win chance for each stat before you commit. It is not
+available in Classic or the online duel, and not after the match has ended.
+
+- **Cost and limit:** `HINT_COST` = 1 energy, paid immediately from your
+  **stored** energy (you need at least 1). Each side may buy one hint per round.
+  The usual +1 regeneration still happens afterwards, so with 2 stored energy a
+  hint leaves 1, regeneration makes it 2, and a cost-2 Boost is still affordable.
+- **What it shows:** for each of the 7 stats, the percentage (whole number, 0 to
+  100) of the cards currently in the other deck (their hidden top card included,
+  the pot excluded) that your current top card clearly beats. Ties do not count
+  as wins, printed stats are used (abilities are ignored), and Rank is lower-wins.
+  Only these percentages are shown; the rival's top card and the deck order are
+  never revealed, and the odds are not saved (they are recalculated).
+- **Your turn:** buy the hint, then every stat button shows your chance and the
+  best stat is highlighted. The numbers stay for the rest of that round.
+- **Computer's turn:** after the computer shows its stat, a hint shows only your
+  chance on that stat, so you can decide whether to arm Boost or Guard before
+  REVEAL.
+- **Log:** `You used a hint (-1 energy)` or `CPU used a hint (-1 energy)`.
+- **Computer:** Easy never buys one. On its own turn, before choosing a stat,
+  Medium buys when (stored energy - 1 + 1 regeneration) still covers its card's
+  ability cost, and Hard buys whenever it has at least 1 stored energy. After
+  buying, it picks the stat with the highest odds; on equal odds it keeps the
+  normal `chooseAiStat()` choice. The computer never buys on your turn.
+- **Saves:** `GameState.hintRound` (`{ player?, opponent? }`, the round number of
+  the last purchase) is optional, so older saves still load.
+
 ## Computer difficulty
 
 - Easy chooses a seeded random stat and never uses abilities.

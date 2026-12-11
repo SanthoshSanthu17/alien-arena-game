@@ -84,6 +84,8 @@ function validateSave(value: unknown): GameState {
     !("pot" in value) || !Array.isArray(value.pot) ||
     !("rngState" in value) || typeof value.rngState !== "number" ||
     !("status" in value) || !["playing", "finished"].includes(String(value.status)) ||
+    // hintRound is optional (older saves do not have it); when present it must hold whole round numbers only.
+    ("hintRound" in value && value.hintRound !== undefined && !validHintRound(value.hintRound)) ||
     !value.players.every((player) =>
       player && typeof player === "object" &&
       "deck" in player && Array.isArray(player.deck) &&
@@ -97,4 +99,11 @@ function validateSave(value: unknown): GameState {
     throw new Error("Saved match is incompatible. The original data was retained for recovery.");
   }
   return value as GameState;
+}
+function validHintRound(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return (["player", "opponent"] as const).every((side) => {
+    const round = (value as Record<string, unknown>)[side];
+    return round === undefined || (typeof round === "number" && Number.isInteger(round));
+  });
 }
