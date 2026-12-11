@@ -25,16 +25,20 @@ connection after the initial app bundle is loaded.
 
 - **Classic:** a deterministic shuffle of all 52 cards, split 26/26. Choose one
   stat; higher wins except Rank, where lower wins.
-- **Arena:** choose a 26-card loadout, then play with health, energy,
-  and card abilities.
+- **Arena:** you are dealt 26 cards that depend on difficulty (you get 70% of
+  the 26 best cards on Easy, 50% on Medium, 30% on Hard, reshuffled every
+  match), then play with health, energy, and card abilities. See
+  [docs/RULES.md](docs/RULES.md).
 - **Computer:** Easy is seeded random; Medium and Hard use visible-card stat
   heuristics. The Hard setting is not a search/Monte Carlo agent.
 - **Online duel:** create a private room, share the 6-character code, and a second
   player joins. Classic rules only; the server shuffles, deals, and resolves every
   round. If a player leaves mid-match, the other wins by forfeit. Rooms live in
   server memory (no accounts, no saved online matches) and expire after 30 idle minutes.
-- **Collection, Deck Builder, Tutorial, Settings, Daily XP:** available from the
+- **Collection, Tutorial, Settings (including Round pause), Daily XP:** available from the
   hub. Profile, settings, and rewards are stored locally in the browser.
+  **Round pause** (1 to 10 seconds) sets how long both cards stay on screen
+  after each round, including in the online duel.
 
 Offline match state is saved in IndexedDB and falls back to localStorage where
 IndexedDB cannot be opened. An incompatible/corrupt save is ignored for play
@@ -71,7 +75,8 @@ persistence are not implemented. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Adding cards and authorized assets
 
-Card seed data currently lives in `src/data/cards.ts`; keep IDs and ranks stable,
+Card seed data currently lives in `src/data/cards.ts` (Height in feet, Weight in
+kilograms, the other stats from 1 to 100); keep IDs and ranks stable,
 then update `validateCatalog` and tests when changing the catalog. For licensed
 art/audio, obtain written distribution permission first, record source, license,
 scope, checksum, and verification in [LICENSE_NOTES.md](LICENSE_NOTES.md), and
@@ -80,8 +85,8 @@ unlicensed hotlinks or secrets to frontend code.
 
 ## Known limitations
 
-- Online multiplayer UI is intentionally disabled; there is no server or
-  PostgreSQL persistence.
+- Online duel supports Classic rules only, has no accounts, and keeps rooms in
+  server memory only (no PostgreSQL persistence).
 - Hard AI is a deterministic top-stat heuristic, not bounded Monte Carlo.
 - Settings control motion and synthesized one-shot UI tones; there is no music,
   master mixer, haptics, account system, or server profile.

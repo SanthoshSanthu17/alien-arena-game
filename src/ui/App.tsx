@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, ChevronDown, CircleHelp,
+  ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp,
   Clapperboard, Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
   RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX, Zap,
 } from "lucide-react";
@@ -11,20 +11,17 @@ import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { OnlineDuel } from "./OnlineDuel";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
-  chooseAiStat, createGame, getCard, playRound, type Difficulty, type GameState, type Mode,
+  aiWantsAbility, chooseAiStat, createGame, getCard, playRound, type Difficulty, type GameState, type Mode,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
 
-type Screen = "splash" | "home" | "play" | "battle" | "collection" | "decks" | "online" | "settings" | "results" | "tutorial";
+type Screen = "splash" | "home" | "play" | "battle" | "collection" | "online" | "settings" | "results" | "tutorial";
 type Profile = { xp: number; level: number; wins: number; losses: number; draws: number; streak: number; lastReward: string; history: string[] };
-type Settings = { reducedMotion: boolean; sound: boolean; volume: number };
+type Settings = { reducedMotion: boolean; sound: boolean; volume: number; roundPause: number };
 const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0, streak: 0, lastReward: "", history: [] };
 const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
-const deckKey = "alien-arena-deck";
 const tutorialCompleteKey = "alien-arena-tutorial-complete";
-const REVEAL_MS = 2500;
-const initialDeck = cards.slice(0, 26).map((card) => card.id);
 
 function entryScreen(): Screen {
   return localStorage.getItem(tutorialCompleteKey) ? "home" : "tutorial";
@@ -34,19 +31,8 @@ function readProfile(): Profile {
   catch { return DEFAULT_PROFILE; }
 }
 function readSettings(): Settings {
-  try { return { reducedMotion: false, sound: true, volume: 35, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
-  catch { return { reducedMotion: false, sound: true, volume: 35 }; }
-}
-function readDeck(): string[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(deckKey) ?? "null");
-    if (Array.isArray(stored) && stored.length === 26 && stored.every((id) => typeof id === "string" && cards.some((card) => card.id === id)) && new Set(stored).size === 26) {
-      return stored;
-    }
-  } catch {
-    return initialDeck;
-  }
-  return initialDeck;
+  try { return { reducedMotion: false, sound: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
+  catch { return { reducedMotion: false, sound: true, volume: 35, roundPause: 4 }; }
 }
 function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -124,11 +110,11 @@ function App() {
   const [savedGame, setSavedGame] = useState<GameState | null>(null);
   const [mode, setMode] = useState<Mode>("classic");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
-  const [deckIds, setDeckIds] = useState<string[]>(readDeck);
   const [filter, setFilter] = useState("");
   const [sortBy, setSortBy] = useState("name");
   const [detailCard, setDetailCard] = useState<Card | null>(null);
   const [selectedAbility, setSelectedAbility] = useState(false);
+  const [pendingStat, setPendingStat] = useState<Stat | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [revealedStat, setRevealedStat] = useState<Stat | null>(null);
   const [revealedCards, setRevealedCards] = useState<{ player: Card; opponent: Card } | null>(null);
@@ -143,7 +129,6 @@ function App() {
   }, []);
   useEffect(() => { localStorage.setItem(profileKey, JSON.stringify(profile)); }, [profile]);
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
-  useEffect(() => { localStorage.setItem(deckKey, JSON.stringify(deckIds)); }, [deckIds]);
   useEffect(() => {
     if (game?.status === "finished" && processedResult.current !== game.id) {
       processedResult.current = game.id;
@@ -179,18 +164,23 @@ function App() {
   }, []);
 
   const performAi = useCallback((state: GameState) => {
+    const pauseMs = settings.roundPause * 1000;
     let current = state;
     const tick = () => {
       if (current.status !== "playing" || current.currentPlayer !== "opponent") return;
       const opponentCard = current.players[1].deck[0];
       const playerCard = current.players[0].deck[0];
       if (!opponentCard || !playerCard) return;
-      setRevealedCards({ player: getCard(playerCard.cardId), opponent: getCard(opponentCard.cardId) });
       const [stat, rngState] = chooseAiStat(opponentCard.cardId, current.difficulty, current.rngState);
       current = { ...current, rngState };
-      const card = getCard(opponentCard.cardId);
-      const useAbility = current.mode === "arena" && current.players[1].energy + 1 >= card.ability.cost && current.difficulty !== "easy";
-      const result = playRound(current, stat, { opponentAbility: useAbility });
+      if (current.mode === "arena") {
+        // Arena: the computer shows its stat and waits, so you can arm your ability and then press REVEAL.
+        setGame(current);
+        setPendingStat(stat);
+        return;
+      }
+      setRevealedCards({ player: getCard(playerCard.cardId), opponent: getCard(opponentCard.cardId) });
+      const result = playRound(current, stat);
       current = result.state;
       setGame(current);
       setRevealed(true);
@@ -203,21 +193,23 @@ function App() {
       window.setTimeout(() => {
         setRevealed(false);
         if (current.status === "playing" && current.currentPlayer === "opponent") window.setTimeout(tick, 420);
-      }, REVEAL_MS);
+      }, pauseMs);
     };
-    window.setTimeout(tick, REVEAL_MS + 420);
-  }, [settings.sound, settings.volume]);
+    window.setTimeout(tick, pauseMs + 420);
+  }, [settings.sound, settings.volume, settings.roundPause]);
 
   const startGame = (continueSaved = false) => {
-    const next = continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now(), mode === "arena" ? deckIds : undefined);
+    const next = continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now());
     setGame(next);
     setSelectedAbility(false);
     setRevealed(false);
     setRevealedStat(null);
     setRevealedCards(null);
+    setPendingStat(null);
     setMessage("Choose a stat. Higher wins, except rank: lower wins.");
     setScreen("battle");
     storeGame(next).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Unable to save match."));
+    if (next.status === "playing" && next.currentPlayer === "opponent") performAi(next);
   };
   const chooseStat = async (stat: Stat) => {
     if (!game || game.status !== "playing" || game.currentPlayer !== "player") return;
@@ -231,7 +223,7 @@ function App() {
       return;
     }
     try {
-      const result = playRound(game, stat, { playerAbility: selectedAbility });
+      const result = playRound(game, stat, { playerAbility: selectedAbility, opponentAbility: aiWantsAbility(game, stat) });
       setGame(result.state);
       setRevealed(true);
       setRevealedStat(stat);
@@ -243,7 +235,39 @@ function App() {
         setSavedGame(result.state);
         if (result.state.currentPlayer === "opponent") performAi(result.state);
       }
-      window.setTimeout(() => setRevealed(false), REVEAL_MS);
+      window.setTimeout(() => setRevealed(false), settings.roundPause * 1000);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "That move could not be played.");
+    }
+  };
+  // Arena, computer's turn: the computer has shown its stat. You may arm your ability, then press REVEAL.
+  const revealAiRound = async () => {
+    if (!game || !pendingStat || game.status !== "playing" || game.currentPlayer !== "opponent") return;
+    const top = game.players[0].deck[0];
+    const rivalTop = game.players[1].deck[0];
+    if (!top || !rivalTop) return;
+    const card = getCard(top.cardId);
+    if (selectedAbility && game.players[0].energy + 1 < card.ability.cost) {
+      setMessage(`Not enough energy for ${card.ability.name}.`);
+      return;
+    }
+    setRevealedCards({ player: card, opponent: getCard(rivalTop.cardId) });
+    try {
+      const stat = pendingStat;
+      const result = playRound(game, stat, { playerAbility: selectedAbility, opponentAbility: aiWantsAbility(game, stat) });
+      setGame(result.state);
+      setPendingStat(null);
+      setRevealed(true);
+      setRevealedStat(stat);
+      setMessage(result.message);
+      setSelectedAbility(false);
+      playUiTone(result.winner === "tie" ? "tie" : "reveal", settings.volume, settings.sound);
+      if (result.state.status === "playing") {
+        await saveGame(result.state);
+        setSavedGame(result.state);
+        if (result.state.currentPlayer === "opponent") performAi(result.state);
+      }
+      window.setTimeout(() => setRevealed(false), settings.roundPause * 1000);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "That move could not be played.");
     }
@@ -286,7 +310,7 @@ function App() {
         <button className="hub-tile hub-primary" onClick={() => setScreenWithNav("play")}><div className="tile-symbol"><Swords /></div><span className="tile-tag">QUICK MATCH</span><b>Play vs computer</b><small>Face a tactical AI opponent</small><ArrowRight className="tile-arrow" size={18} /></button>
         <button className="hub-tile" onClick={() => setScreenWithNav("online")}><div className="tile-symbol cyan"><AudioLines /></div><span className="tile-tag">MULTIPLAYER</span><b>Online duel</b><small>Create or join a private room</small><ArrowRight className="tile-arrow" size={18} /></button>
         <button className="hub-tile" onClick={() => setScreenWithNav("collection")}><div className="tile-symbol violet"><Grid2X2 /></div><span className="tile-tag">DATABASE</span><b>Collection</b><small>Browse all 52 character cards</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("decks")}><div className="tile-symbol gold"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Deck builder</b><small>{deckIds.length} / 26 cards selected</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><div className="tile-symbol gold"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Play Arena</b><small>26 cards dealt by difficulty</small><ArrowRight className="tile-arrow" size={18} /></button>
         <button className="hub-tile reward-tile" onClick={claimDaily}><div className="tile-symbol"><Sparkles /></div><span className="tile-tag">DAILY DROP</span><b>Claim 25 XP</b><small>{profile.lastReward === new Date().toISOString().slice(0, 10) ? "Claimed today" : "A small boost, once per day"}</small><ArrowRight className="tile-arrow" size={18} /></button>
         <button className="hub-tile" onClick={() => setScreenWithNav("settings")}><div className="tile-symbol"><Settings2 /></div><span className="tile-tag">PREFERENCES</span><b>Settings</b><small>Sound, motion, and accessibility</small><ArrowRight className="tile-arrow" size={18} /></button>
       </div>
@@ -304,16 +328,18 @@ function App() {
     const opponentCard = revealed && revealedCards ? revealedCards.opponent : opponent.deck[0] ? getCard(opponent.deck[0].cardId) : null;
     const isPlayerTurn = game.currentPlayer === "player";
     const affordable = playerCard && player.energy + 1 >= playerCard.ability.cost;
+    const waitingForReveal = game.mode === "arena" && game.status === "playing" && !isPlayerTurn && !revealed && pendingStat !== null;
     return <main className="shell game-shell">
       <header className="topbar"><button className="back-link" onClick={() => { setScreenWithNav("home"); }}><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></header>
       <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {player.health} <Zap size={13} /> {player.energy}/5</div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {opponent.health} <Zap size={13} /> {opponent.energy}/5</div>}</div></div>
       <section className={`battle-arena ${revealed ? "is-revealed" : ""}`}>
         <div className="arena-labels"><span>YOUR CARD</span><span>RIVAL CARD</span></div>
-        <div className="versus-row"><div className="battle-slot"><AlienCard card={playerCard} compact selectedStat={revealed ? revealedStat : null} /></div><div className="versus-mark"><span>VS</span><i /></div><div className="battle-slot"><AlienCard card={opponentCard} hidden={!revealed} compact selectedStat={revealed ? revealedStat : null} /></div></div>
-        <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : "OPPONENT IS DECIDING"}</div>
-        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={!isPlayerTurn || !affordable} onClick={() => setSelectedAbility((value) => !value)}>
+        <div className="versus-row"><div className="battle-slot"><AlienCard card={playerCard} compact selectedStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} /></div><div className="versus-mark"><span>VS</span><i /></div><div className="battle-slot"><AlienCard card={opponentCard} hidden={!revealed} compact selectedStat={revealed ? revealedStat : null} /></div></div>
+        <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM YOUR ABILITY, THEN REVEAL` : "OPPONENT IS DECIDING"}</div>
+        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !affordable} onClick={() => setSelectedAbility((value) => !value)}>
           <Zap size={16} /><span><b>{playerCard.ability.name}</b><small>{playerCard.ability.description} · {playerCard.ability.cost} ENERGY</small></span><span className="ability-state">{selectedAbility ? "ARMED" : affordable ? "ACTIVATE" : "LOW ENERGY"}</span>
         </button>}
+        {waitingForReveal && <button className="button button-primary" style={{ width: "100%", marginTop: 8 }} onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
         {revealed && <div className="result-banner" role="status">{message}</div>}
         <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Ability bonuses apply"}</small></div>
           <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
@@ -338,23 +364,18 @@ function App() {
   const playSetup = () => <main className="shell subpage">{pageHeader("Choose your battle", "OFFLINE SIMULATION")}
     <div className="setup-layout"><section className="setup-panel"><p className="eyebrow">01 / MODE SELECT</p><h2>Pick your ruleset</h2>
       <div className="mode-choice"><button className={mode === "classic" ? "choice-active" : ""} onClick={() => setMode("classic")}><div className="choice-icon"><Swords /></div><b>Classic</b><span>Fast stat battles. Build a full deck by winning cards.</span><small>52 CARD DECK · 1 PLAYER VS CPU</small></button>
-        <button className={mode === "arena" ? "choice-active" : ""} onClick={() => setMode("arena")}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy, and card abilities.</span><small>CUSTOM 26 CARD DECK · TACTICAL</small></button></div>
+        <button className={mode === "arena" ? "choice-active" : ""} onClick={() => setMode("arena")}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy, and card abilities.</span><small>DEALT 26 CARD DECK · TACTICAL</small></button></div>
       <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p><div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={difficulty === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
-      {mode === "arena" && <p className="setup-note">Arena uses the {deckIds.length}-card deck you configure in Deck Builder. The computer uses the other half of the catalog.</p>}
+      {mode === "arena" && <p className="setup-note">Arena deals you 26 cards by difficulty. Easy gives you 70% of the best cards, Medium 50%, and Hard only 30%. The computer gets the rest.</p>}
       <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> START MATCH <ArrowRight size={17} /></button>
     </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><OmnitrixEmblem /></div><span>READY TO DEPLOY</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p><ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul></aside></div>
-  </main>;
-
-  const deckBuilder = () => <main className="shell subpage">{pageHeader("Deck builder", "ARENA LOADOUT · 26 CARDS REQUIRED")}
-    <div className="deck-status"><div><span>SELECTED CARDS</span><b>{deckIds.length}<small> / 26</small></b></div><div className="deck-progress"><i style={{ width: `${deckIds.length / 26 * 100}%` }} /></div><p>Custom decks are used in Arena mode. Select unique character cards.</p></div>
-    <div className="deck-grid">{cards.map((card) => { const selected = deckIds.includes(card.id); return <button key={card.id} className={`deck-item ${selected ? "deck-selected" : ""}`} onClick={() => setDeckIds((current) => selected ? current.filter((id) => id !== card.id) : current.length < 26 ? [...current, card.id] : current)} aria-pressed={selected}><IconMark card={card} /><span><b>{card.name}</b><small>#{card.rank} · {formatStat("height", card.height)} · {formatStat("weight", card.weight)}</small></span><i>{selected ? <Check size={16} /> : "+"}</i></button>; })}</div>
-    <div className="deck-footer"><button className="button button-quiet" onClick={() => setDeckIds(initialDeck)}><RotateCcw size={15} /> RESET STARTER DECK</button><button className="button button-primary" disabled={deckIds.length !== 26} onClick={() => setScreenWithNav("play")}>{deckIds.length === 26 ? "READY FOR ARENA" : `SELECT ${26 - deckIds.length} MORE`} <ArrowRight size={15} /></button></div>
   </main>;
 
   const settingsPage = () => <main className="shell subpage">{pageHeader("Settings", "ACCESSIBILITY · LOCAL PREFERENCES")}
     <div className="settings-panel">
       <div className="setting-row"><div><b>Sound effects</b><small>Original synthesized interface tones</small></div><button className={`switch ${settings.sound ? "switch-on" : ""}`} role="switch" aria-checked={settings.sound} onClick={() => setSettings((current) => ({ ...current, sound: !current.sound }))}><span /></button></div>
       <div className="setting-row"><div><b>Effects volume</b><small>Use Test Sound to confirm your device audio is working</small></div><div className="sound-controls"><label className="volume-control"><VolumeX size={15} /><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><Volume2 size={16} /><span>{settings.volume}%</span></label><button className="button button-secondary sound-test" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST SOUND</button></div></div>
+      <div className="setting-row"><div><b>Round pause</b><small>How many seconds both cards stay on screen after each round</small></div><label className="volume-control"><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><span>{settings.roundPause}s</span></label></div>
       <div className="setting-row"><div><b>Reduced motion</b><small>Reduce animation and background movement</small></div><button className={`switch ${settings.reducedMotion ? "switch-on" : ""}`} role="switch" aria-checked={settings.reducedMotion} onClick={() => setSettings((current) => ({ ...current, reducedMotion: !current.reducedMotion }))}><span /></button></div>
       <div className="setting-row"><div><b>Replay tutorial</b><small>Review the rules and battle flow</small></div><button className="button button-secondary" onClick={startTutorial}>OPEN TUTORIAL</button></div>
       <div className="setting-row"><div><b>Connection</b><small>Offline game ready · Online server is not configured in this build</small></div><span className="status-pill">LOCAL</span></div>
@@ -362,7 +383,7 @@ function App() {
     </div><p className="version-note">ALIEN ARENA · BUILD 0.1.0 · This independent fan concept is not affiliated with any rights holder.</p>
   </main>;
 
-  const onlinePage = () => <OnlineDuel AlienCard={AlienCard} onBack={() => setScreenWithNav("home")} />;
+  const onlinePage = () => <OnlineDuel AlienCard={AlienCard} onBack={() => setScreenWithNav("home")} roundPause={settings.roundPause} />;
 
   const tutorial = () => {
     const steps = [
@@ -370,7 +391,7 @@ function App() {
       { title: "Choose your stat", text: "On your turn, choose one of seven values. Higher wins for the six stats; lower rank wins when you choose Rank.", icon: <Gamepad2 /> },
       { title: "Reveal the battle", text: "Both cards are revealed together. The winner claims both cards plus any cards waiting in the pot.", icon: <Sparkles /> },
       { title: "Ties and the pot", text: "Tied values add both cards to the pot. The next winner collects the entire stack. A 500-round limit prevents endless games.", icon: <Layers3 /> },
-      { title: "Two ways to fight", text: "Classic is a simple 52-card war. Arena uses a 26-card custom deck, 100 health, energy, and abilities.", icon: <Shield /> },
+      { title: "Two ways to fight", text: "Classic is a simple 52-card war. Arena deals you 26 cards by difficulty, with 100 health, energy, and abilities.", icon: <Shield /> },
     ];
     const step = steps[tutorialStep];
     return <main className="shell tutorial-shell"><button className="back-link" onClick={finishTutorial}><ArrowLeft size={17} /> EXIT TUTORIAL</button><div className="tutorial-card"><span className="tutorial-index">FIELD GUIDE · 0{tutorialStep + 1} / 0{steps.length}</span><div className="tutorial-icon">{step.icon}</div><h1>{step.title}</h1><p>{step.text}</p><div className="tutorial-dots">{steps.map((_, index) => <i key={index} className={index === tutorialStep ? "dot-active" : ""} />)}</div><div className="tutorial-actions"><button className="button button-quiet" onClick={() => tutorialStep === 0 ? finishTutorial() : setTutorialStep((value) => value - 1)}><ArrowLeft size={15} /> BACK</button><button className="button button-secondary" onClick={finishTutorial}>SKIP</button><button className="button button-primary" onClick={() => tutorialStep === steps.length - 1 ? finishTutorial() : setTutorialStep((value) => value + 1)}>{tutorialStep === steps.length - 1 ? "FINISH" : "NEXT"} <ArrowRight size={15} /></button></div></div></main>;
@@ -395,7 +416,6 @@ function App() {
     {screen === "play" && playSetup()}
     {screen === "battle" && battle()}
     {screen === "collection" && collection()}
-    {screen === "decks" && deckBuilder()}
     {screen === "settings" && settingsPage()}
     {screen === "online" && onlinePage()}
     {screen === "tutorial" && tutorial()}

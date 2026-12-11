@@ -8,8 +8,8 @@ import { OmnitrixEmblem } from "./OmnitrixEmblem";
 
 type CardView = ComponentType<{ card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }>;
 
-export function OnlineDuel({ AlienCard, onBack }: { AlienCard: CardView; onBack: () => void }) {
-  const { state, create, join, pick, leave } = useOnline();
+export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: CardView; onBack: () => void; roundPause?: number }) {
+  const { state, create, join, pick, leave } = useOnline(roundPause * 1000);
   const [name, setName] = useState(() => localStorage.getItem("alien-arena-name") ?? "Player");
   const [code, setCode] = useState("");
   const [copied, setCopied] = useState(false);

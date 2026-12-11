@@ -13,7 +13,7 @@ export interface OnlineState {
 }
 
 const INITIAL: OnlineState = { phase: "lobby", code: "", yourName: "", theirName: "", view: null, reveal: null, notice: "" };
-const REVEAL_MS = 2500;
+const DEFAULT_REVEAL_MS = 2500;
 
 export const serverUrl = () => {
   const configured = import.meta.env.VITE_SERVER_URL as string | undefined;
@@ -21,7 +21,9 @@ export const serverUrl = () => {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 };
 
-export function useOnline() {
+export function useOnline(revealMs: number = DEFAULT_REVEAL_MS) {
+  const revealMsRef = useRef(revealMs);
+  revealMsRef.current = revealMs;
   const [state, setState] = useState<OnlineState>(INITIAL);
   const socket = useRef<WebSocket | null>(null);
   const queue = useRef<ServerMessage[]>([]);
@@ -38,8 +40,8 @@ export function useOnline() {
       case "round":
         // The reveal shows the old cards; the new view is applied after a short pause.
         setState((s) => ({ ...s, reveal: message.reveal, view: s.view ? { ...s.view, yourTurn: false } : message.view }));
-        window.setTimeout(() => setState((s) => ({ ...s, reveal: null, view: message.view, phase: message.view.status === "finished" ? "finished" : "playing" })), REVEAL_MS);
-        return REVEAL_MS;
+        window.setTimeout(() => setState((s) => ({ ...s, reveal: null, view: message.view, phase: message.view.status === "finished" ? "finished" : "playing" })), revealMsRef.current);
+        return revealMsRef.current;
       case "opponent-left":
         setState((s) => ({ ...s, phase: "finished", reveal: null, view: s.view ? { ...s.view, status: "finished", winner: "you", yourTurn: false } : s.view, notice: "Your opponent left. You win by forfeit." }));
         return 0;

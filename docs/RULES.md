@@ -4,15 +4,24 @@
 
 The catalog contains 52 cards. A seeded 32-bit linear-congruential generator
 (`state = state * 1664525 + 1013904223 mod 2^32`) drives Fisher–Yates shuffles.
-Every in-game card is a separate instance with a stable match-local ID, even
-when two decks contain the same catalog character.
+Before dealing, the match seed (the start time) is scrambled with an integer
+hash, so two matches started close together never get the same deal. Every
+in-game card is a separate instance with a stable match-local ID.
 
 Each round compares the top card of each deck. A decisive winner takes both
 active instances and the entire accumulated pot, appending them to the bottom
 of the winning deck. A tie appends both cards to the pot. Rank uses lower-is-
 better; Height, Weight, Speed, Power, Intelligence, and Defense use higher-is-
-better. Height is stored in feet (e.g. 5.8) and Weight in kilograms. If both decks are empty at resolution, the match is a draw; otherwise
-an empty deck loses. A hard limit of 500 completed rounds produces a draw.
+better. Speed, Power, Intelligence, and Defense are scores from 1 to 100.
+Height is stored in feet (for example 5.8) and Weight in kilograms (for example
+60). If both decks are empty at resolution, the match is a draw; otherwise an
+empty deck loses. A hard limit of 500 completed rounds produces a draw.
+
+## Round pause
+
+After every round both cards stay on screen for a number of seconds chosen in
+Settings (Round pause, 1 to 10 seconds, default 4). It applies to Classic,
+Arena, the computer's turns, and the online duel.
 
 ## Classic
 
@@ -23,36 +32,64 @@ instances wins.
 
 ## Arena
 
-Each side has a 26-instance deck, 100 health, and 3 energy (maximum 5). At the
-start of every comparison, both regenerate 1 energy up to 5. The player chooses
-a stat and may activate their active card's ability if affordable.
+Each side has a 26-instance deck, 100 health, and 3 energy (maximum 5). The
+player does not choose a deck. The 26 strongest cards (rank 1 to 26) are
+shuffled and shared out by difficulty, and the 26 weaker cards (rank 27 to 52)
+fill the rest of each deck. The computer always gets every card the player does
+not get, and the split changes every match:
+
+| Difficulty | Best cards for the player | Best cards for the computer |
+|---|---|---|
+| Easy | 18 of 26 (70%) | 8 |
+| Medium | 13 of 26 (50%) | 13 |
+| Hard | 8 of 26 (30%) | 18 |
+
+At the start of every comparison, both sides regenerate 1 energy up to 5.
+
+Every card has one fixed ability, either Boost or Guard, and it can be used on
+**both turns**:
+
+- **Your turn:** you choose the stat and may arm your card's ability first. The
+  computer (Medium and Hard) may then use its own ability too.
+- **Computer's turn:** the computer chooses its stat and shows it, then waits.
+  You may arm your card's ability and press REVEAL to resolve the round.
+
+Abilities:
+
+- **Boost, cost 2:** +12 to the owner's compared value. For Rank, subtract 12
+  because lower is better. For Height and Weight, add 12% because they use feet
+  and kilograms.
+- **Guard, cost 2:** lowers the damage the owner takes this round from 10 to 5.
+  It does nothing if the owner wins or ties.
 
 Resolution order:
 
 1. Regenerate energy.
-2. Apply affordable activated abilities: Overcharge +12 to the ability owner's
-   compared value (for Rank, subtract 12 because lower is better; for Height
-   and Weight, add 12% because they use feet and kg); Phase Guard
-   lowers damage received by its owner from 10 to
-   4; Energy Siphon removes 1 energy from the opponent, to a minimum of 0.
+2. Apply each affordable, activated ability (the player's first) and pay its cost.
 3. Compare the adjusted values using the chosen stat's direction.
-4. On a decisive win, award the two cards and pot, then deal damage to the
-   losing player (4 if that player activated Guard, otherwise 10). Ties award
-   no damage and add both cards to the pot.
+4. On a decisive win, award the two cards and the pot. The loser takes 10
+   damage (5 if the loser activated Guard) and the winner recovers 10 health
+   (maximum 100). Ties award no damage or recovery and add both cards to the pot.
 5. Resolve simultaneous health/deck exhaustion as a draw; otherwise zero health
    or an empty deck loses. The 500-round limit is checked after the round.
 
-Damage and resource changes are reflected in the next state. No hidden card or future deck order is
-read by the computer.
+Running out of energy never ends a match; it only blocks abilities until energy
+regenerates. The damage, guard damage, and recovery numbers are the constants
+`ROUND_DAMAGE`, `GUARDED_DAMAGE`, and `ROUND_RECOVERY` at the top of
+`src/game/rules.ts`. No hidden card or future deck order is read by the computer.
 
 ## Computer difficulty
 
-- Easy chooses a seeded random stat.
+- Easy chooses a seeded random stat and never uses abilities.
 - Medium chooses the strongest visible stat on its active card (Height and
   Weight are judged by where the card stands among all 52 cards).
 - Hard chooses between its two strongest visible stats using seeded randomness.
   Hard currently does **not** use Monte Carlo/depth-limited search, and its move
   time has not been benchmarked against the requested 300ms target.
+- In Arena, Medium and Hard use their card's ability on both turns when they
+  can afford it: Boost when the stat looks close for their card (standing
+  between 40 and 88 out of 100), Guard when they expect to lose (below 55).
+  They never look at your hidden card.
 
 The UI presents the selected difficulty. AI-vs-AI match completion and
 information-flow tests are not included yet.

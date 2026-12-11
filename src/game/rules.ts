@@ -57,15 +57,36 @@ export function shuffled<T>(values: T[], seed: number): [T[], number] {
 function makeInstances(cardIds: string[], prefix: string): CardInstance[] {
   return cardIds.map((cardId, index) => ({ instanceId: `${prefix}-${index}-${cardId}`, cardId }));
 }
-export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now(), deckIds?: string[]): GameState {
-  const [allIds, firstRngState] = shuffled(cards.map((card) => card.id), seed);
-  const half = Math.floor(allIds.length / 2);
-  const [customDeck, rngState] = mode === "arena" && deckIds?.length === 26
-    ? shuffled(deckIds, firstRngState)
-    : [allIds.slice(0, half), firstRngState];
-  const p1 = mode === "classic" ? allIds.slice(0, half) : customDeck;
-  const taken = new Set(p1);
-  const p2 = allIds.filter((id) => !taken.has(id));
+// Mixes the seed so two games started close together never deal the same cards.
+function scramble(seed: number): number {
+  let x = (seed >>> 0) ^ Math.floor(seed / 2 ** 32);
+  x = Math.imul(x ^ (x >>> 16), 2246822507);
+  x = Math.imul(x ^ (x >>> 13), 3266489909);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+// Arena deal: the 26 strongest cards (rank 1-26) are shared out by difficulty so the match stays fair.
+// Easy gives you 70% of them, Medium 50%, Hard only 30%. The computer gets every card you do not get.
+const BEST_CARDS_FOR_PLAYER: Record<Difficulty, number> = { easy: 18, medium: 13, hard: 8 };
+function dealArena(difficulty: Difficulty, seed: number): [string[], string[], number] {
+  const [best, seedA] = shuffled(cards.filter((card) => card.rank <= 26).map((card) => card.id), seed);
+  const [rest, seedB] = shuffled(cards.filter((card) => card.rank > 26).map((card) => card.id), seedA);
+  const mine = BEST_CARDS_FOR_PLAYER[difficulty];
+  const [p1, seedC] = shuffled([...best.slice(0, mine), ...rest.slice(0, 26 - mine)], seedB);
+  const [p2, seedD] = shuffled([...best.slice(mine), ...rest.slice(26 - mine)], seedC);
+  return [p1, p2, seedD];
+}
+export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now()): GameState {
+  let p1: string[];
+  let p2: string[];
+  let rngState: number;
+  const mixed = scramble(seed);
+  if (mode === "arena") {
+    [p1, p2, rngState] = dealArena(difficulty, mixed);
+  } else {
+    const [allIds, nextState] = shuffled(cards.map((card) => card.id), mixed);
+    const half = Math.floor(allIds.length / 2);
+    [p1, p2, rngState] = [allIds.slice(0, half), allIds.slice(half), nextState];
+  }
   return {
     id: `match-${seed.toString(36)}`, startedAt: seed, mode, difficulty, round: 1, currentPlayer: "player",
     players: [
@@ -75,6 +96,10 @@ export function createGame(mode: Mode, difficulty: Difficulty, seed = Date.now()
     pot: [], status: "playing", winner: null, log: ["Match ready. Choose a stat to begin."], rngState,
   };
 }
+// Arena health: the round's loser takes 10 damage (5 with Guard) and the round's winner recovers 10 (max 100).
+const ROUND_DAMAGE = 10;
+const GUARDED_DAMAGE = 5;
+const ROUND_RECOVERY = 10;
 // Ability boost: +12 on the 1-100 stats, -12 on Rank (lower wins), and +12% on Height (ft) and Weight (kg).
 function boosted(stat: Stat, value: number): number {
   if (stat === "rank") return value - 12;
@@ -84,6 +109,24 @@ function boosted(stat: Stat, value: number): number {
 // Height and weight are real units, so the computer judges them by where they stand (0-100) among all cards.
 function sizeScore(stat: "height" | "weight", value: number): number {
   return Math.round((cards.filter((card) => card[stat] < value).length / (cards.length - 1)) * 100);
+}
+// How strong a card is for a stat on a 0-100 scale (used only by the computer's own decisions).
+function standing(card: Card, stat: Stat): number {
+  if (stat === "rank") return Math.round(((52 - card.rank) / 51) * 100);
+  if (stat === "height" || stat === "weight") return sizeScore(stat, card[stat]);
+  return card[stat];
+}
+// Should the computer spend energy on its ability this round? Only Medium and Hard use abilities, and only on their own card:
+// Boost when the round looks close, Guard when it expects to lose. It never looks at the player's hidden card.
+export function aiWantsAbility(state: GameState, stat: Stat): boolean {
+  if (state.mode !== "arena" || state.difficulty === "easy") return false;
+  const opponent = state.players[1];
+  const entry = opponent.deck[0];
+  if (!entry) return false;
+  const card = getCard(entry.cardId);
+  if (opponent.energy + 1 < card.ability.cost) return false;
+  const score = standing(card, stat);
+  return card.ability.effect === "boost" ? score >= 40 && score <= 88 : score < 55;
 }
 export function compareValues(playerValue: number, opponentValue: number, stat: Stat): "player" | "opponent" | "tie" {
   if (playerValue === opponentValue) return "tie";
@@ -116,19 +159,17 @@ export function playRound(
       pNotes.push(playerCard.ability.name);
       if (playerCard.ability.effect === "boost") pValue = boosted(stat, pValue);
       if (playerCard.ability.effect === "guard") playerGuard = true;
-      if (playerCard.ability.effect === "drain") opponent.energy = Math.max(0, opponent.energy - 1);
     }
     if (options.opponentAbility && opponent.energy >= opponentCard.ability.cost) {
       opponent.energy -= opponentCard.ability.cost;
       oNotes.push(opponentCard.ability.name);
       if (opponentCard.ability.effect === "boost") oValue = boosted(stat, oValue);
       if (opponentCard.ability.effect === "guard") opponentGuard = true;
-      if (opponentCard.ability.effect === "drain") player.energy = Math.max(0, player.energy - 1);
     }
   }
 
   const winner = compareValues(pValue, oValue, stat);
-  const damage = winner === "player" ? (opponentGuard ? 4 : 10) : winner === "opponent" ? (playerGuard ? 4 : 10) : 0;
+  const damage = winner === "player" ? (opponentGuard ? GUARDED_DAMAGE : ROUND_DAMAGE) : winner === "opponent" ? (playerGuard ? GUARDED_DAMAGE : ROUND_DAMAGE) : 0;
   const pInstance = player.deck.shift()!;
   const oInstance = opponent.deck.shift()!;
   let message: string;
@@ -141,8 +182,13 @@ export function playRound(
     const won = [pInstance, oInstance, ...state.pot];
     winnerState.deck.push(...won);
     state.pot = [];
-    if (state.mode === "arena") loserState.health = Math.max(0, loserState.health - damage);
-    message = `${winnerState.name} wins ${formatStat(stat, pValue)} to ${formatStat(stat, oValue)}${state.mode === "arena" ? ` and deals ${damage} damage` : ""}.`;
+    let healed = 0;
+    if (state.mode === "arena") {
+      loserState.health = Math.max(0, loserState.health - damage);
+      healed = Math.min(100 - winnerState.health, ROUND_RECOVERY);
+      winnerState.health += healed;
+    }
+    message = `${winnerState.name} wins ${formatStat(stat, pValue)} to ${formatStat(stat, oValue)}${state.mode === "arena" ? ` and deals ${damage} damage${healed ? `, recovering ${healed} health` : ""}` : ""}.`;
   }
   state.round++;
   const chooser = original.currentPlayer === "player" ? player : opponent;
