@@ -13,7 +13,7 @@ export const artworkSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-
 export const artworkManifest: Record<string, ArtworkEntry> = Object.fromEntries(
   cards.map((card) => {
     const slug = artworkSlug(card.name);
-    return [card.id, { slug, file: `characters/${slug}.png`, source: "local-supplied" as const, rightsConfirmed: true }];
+    return [card.id, { slug, file: `characters/${slug}.webp`, source: "local-supplied" as const, rightsConfirmed: true }];
   }),
 );
 

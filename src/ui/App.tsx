@@ -14,6 +14,7 @@ import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commenta
 import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
 import { OnlineDuel } from "./OnlineDuel";
 import { PowerBar, type PowerState } from "./PowerBar";
+import { useInstall, useOfflineReady } from "./useApp";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
   aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, playRound,
@@ -70,6 +71,8 @@ function App() {
   const [profile, setProfile] = useState<Profile>(readProfile);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const [game, setGame] = useState<GameState | null>(null);
+  const install = useInstall();
+  const offlineReady = useOfflineReady();
   const [savedGame, setSavedGame] = useState<GameState | null>(null);
   const [mode, setMode] = useState<Mode>("classic");
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
@@ -383,7 +386,7 @@ function App() {
   };
   const home = () => <main className="shell home-shell">
     <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><OmnitrixEmblem /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
-      <div className="topbar-right"><span className="online-indicator"><i /> OFFLINE READY</span><button className="icon-button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon size={19} />{profile.history.length > 0 && <span className="icon-badge" aria-hidden="true">{profile.history.length}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
+      <div className="topbar-right"><span className="online-indicator"><i /> {offlineReady ? "OFFLINE READY" : "ONLINE"}</span><button className="icon-button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon size={19} />{profile.history.length > 0 && <span className="icon-badge" aria-hidden="true">{profile.history.length}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
     </header>
     <section className="hero">
       <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1>Choose your next evolution</h1>
@@ -504,6 +507,7 @@ function App() {
       <div className="setting-row"><div><b>Round pause</b><small>How many seconds both cards stay on screen after each round</small></div><label className="volume-control"><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><span>{settings.roundPause}s</span></label></div>
       <div className="setting-row"><div><b>Reduced motion</b><small>Reduce animation and background movement</small></div><button className={`switch ${settings.reducedMotion ? "switch-on" : ""}`} role="switch" aria-checked={settings.reducedMotion} onClick={() => setSettings((current) => ({ ...current, reducedMotion: !current.reducedMotion }))}><span /></button></div>
       <div className="setting-row"><div><b>Replay tutorial</b><small>Review the rules and battle flow</small></div><button className="button button-secondary" onClick={startTutorial}>OPEN TUTORIAL</button></div>
+      <div className="setting-row"><div><b>Install app</b><small>{install.installed ? "Alien Arena is installed on this device" : install.canInstall ? "One-tap launch from your home screen, full screen, works offline" : "In your browser menu choose Install app or Add to Home screen"}</small></div>{install.installed ? <span className="status-pill">INSTALLED</span> : install.canInstall ? <button className="button button-secondary" onClick={() => { void install.install(); }}>INSTALL APP</button> : <span className="status-pill">BROWSER MENU</span>}</div>
       <div className="setting-row"><div><b>Connection</b><small>Offline game ready · Online server is not configured in this build</small></div><span className="status-pill">LOCAL</span></div>
       <div className="setting-row"><div><b>Privacy</b><small>Profile, saves, and settings remain in this browser.</small></div><span className="status-pill">DEVICE ONLY</span></div>
     </div><p className="version-note">ALIEN ARENA · BUILD 0.1.0 · This independent fan concept is not affiliated with any rights holder.</p>
