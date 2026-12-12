@@ -7,7 +7,7 @@ import {
 import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
 import { IntroSplash } from "./IntroSplash";
-import { OmnitrixEmblem, RivalEmblem } from "./OmnitrixEmblem";
+import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { pick, say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { OnlineDuel } from "./OnlineDuel";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
@@ -78,7 +78,7 @@ function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
 }
 function AlienCard({ card, hidden = false, compact = false, selectedStat }: { card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }) {
   if (!card || hidden) return <div className={`alien-card card-back ${compact ? "card-compact" : ""}`} aria-label="Hidden opponent card">
-    <RivalEmblem className="back-emblem" />
+    <OmnitrixEmblem className="back-emblem" />
   </div>;
   return <article className={`alien-card ${compact ? "card-compact" : ""}`}>
     <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span></div>
@@ -394,7 +394,7 @@ function App() {
           <button className="button button-quiet" onClick={startTutorial}><CircleHelp size={17} /> HOW TO PLAY</button>
           <button className="button button-quiet" onClick={() => setScreen("splash")}><Clapperboard size={17} /> WATCH INTRO</button></div>
       </div>
-      <div className="hero-art"><div className="hero-emblem"><OmnitrixEmblem spin onPowerUp={() => playUiTone("powerup", settings.volume, settings.sound)} /></div></div>
+      <div className="hero-art"><div className="hero-emblem"><OmnitrixEmblem onPowerUp={() => playUiTone("powerup", settings.volume, settings.sound)} /></div></div>
       <div className="hero-index">SECTOR <b>10</b> <span>·</span> SYSTEM ONLINE</div>
     </section>
     {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}

@@ -11,8 +11,6 @@
   --lime: #a4ff4f;
   --hazard: #ffd21f;
   --warning: #ff4b3e;
-  --silver: #d3ddd8;
-  --steel: #5e6d67;
   --text: #f2f9ec;
   --muted: #a9bdb2;
   --dim: #70857b;
@@ -47,22 +45,11 @@ button:not(:disabled) { cursor: pointer; }
 .icon-button { position: relative; min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; background: #12211e; color: #c4d5ca; border: 1px solid #2d4940; border-radius: 11px; }
 .icon-button:hover { border-color: var(--lime); color: var(--lime); }
 .icon-badge { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 9px; background: var(--lime); color: #101a12; font-size: 10px; font-weight: 700; line-height: 1; box-shadow: 0 0 8px #a4ff4f66; }
-.omni { --omni-core: var(--green); display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: inherit; }
-.omni-hazard { --omni-core: var(--hazard); }
-.omni-red { --omni-core: var(--warning); }
-.omni-button { border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.omni-button { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 50%; background: none; -webkit-tap-highlight-color: transparent; }
 .omni-button:active { transform: scale(.96); }
-.omni-svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.omni-dial { transform-box: fill-box; transform-origin: center; }
-.omni-ring { fill: none; stroke-width: 6; }
-.omni-tick { stroke: var(--silver); stroke-width: 1.6; stroke-linecap: round; }
-.omni-face { fill: var(--ink); stroke: var(--omni-core); stroke-width: 1.5; }
-.omni-core { filter: drop-shadow(0 0 5px var(--omni-core)); }
-.omni-glass { stroke: var(--silver); stroke-width: 1.6; stroke-linejoin: round; }
-.omni-pulse { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.omni-burst { fill: var(--omni-core); opacity: .45; }
-.omni-shock { fill: none; stroke: var(--omni-core); stroke-width: 2; }
-.omni-logo { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 0 6px #19e65c99); }
+.omni-logo { --logo-glow: #19e65c99; display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 0 6px var(--logo-glow)); }
+.omni-hazard { --logo-glow: color-mix(in srgb, var(--hazard) 60%, transparent); }
+.omni-red { --logo-glow: color-mix(in srgb, var(--warning) 60%, transparent); }
 .hero { position: relative; min-height: 356px; padding: 55px 0 42px; display: grid; grid-template-columns: 1fr; justify-items: center; align-items: center; border-bottom: 1px solid rgba(115, 154, 132, .18); }
 .hero-copy { grid-row: 2; width: 100%; z-index: 1; text-align: center; }
 .eyebrow { color: var(--lime); letter-spacing: var(--track-wide); font-size: 12px; font-weight: 700; margin: 0 0 13px; }
@@ -586,15 +573,11 @@ button:not(:disabled) { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-@keyframes omni-rotate { to { transform: rotate(360deg); } }
-@keyframes omni-pulse { from { opacity: .9; transform: scale(.7); } to { opacity: 0; transform: scale(1.35); } }
 @keyframes omni-glow { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
 @keyframes scanlines { to { background-position: 0 4px; } }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.reduced-motion) .app-root::after { content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(0deg, #0000002b 0 1px, transparent 1px 4px); animation: scanlines 9s linear infinite; }
   html:not(.reduced-motion) .hero-art::before { animation: omni-glow 6s ease-in-out infinite; }
-  html:not(.reduced-motion) .omni-spin .omni-dial { animation: omni-rotate 28s linear infinite; }
-  html:not(.reduced-motion) .omni-pulse { animation: omni-pulse .8s ease-out both; }
 }
 .has-photo::before { inset: -12px; opacity: .55; background: var(--art) center / cover no-repeat; filter: blur(14px) brightness(.55) saturate(1.2); }
 .card-photo { position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; object-position: bottom center; filter: drop-shadow(0 4px 8px #0008); }
