@@ -35,7 +35,7 @@ export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: C
         <div className="turn-banner" aria-live="polite"><span className={view.yourTurn ? "turn-dot" : "turn-dot cpu"} />{done ? "MATCH COMPLETE" : reveal ? "REVEALING" : view.yourTurn ? "YOUR TURN — SELECT A STAT" : `WAITING FOR ${state.theirName.toUpperCase()}`}</div>
         {reveal && <div className="result-banner" role="status">{banner}</div>}
         {done && <div className="online-end">
-          <div className="result-emblem"><OmnitrixEmblem tone={view.winner === "you" ? "green" : view.winner === "draw" ? "hazard" : "red"} /></div>
+          <div className="result-emblem"><OmnitrixEmblem /></div>
           <h2>{view.winner === "you" ? "Victory." : view.winner === "draw" ? "Stalemate." : "Defeated."}</h2>
           {state.notice && <p>{state.notice}</p>}
           <button className="button button-primary" onClick={exit}>RETURN TO HUB <ArrowRight size={15} /></button>

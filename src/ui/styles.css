@@ -45,14 +45,9 @@ button:not(:disabled) { cursor: pointer; }
 .icon-button { position: relative; min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; background: #12211e; color: #c4d5ca; border: 1px solid #2d4940; border-radius: 11px; }
 .icon-button:hover { border-color: var(--lime); color: var(--lime); }
 .icon-badge { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; display: grid; place-items: center; border-radius: 9px; background: var(--lime); color: #101a12; font-size: 10px; font-weight: 700; line-height: 1; box-shadow: 0 0 8px #a4ff4f66; }
-.omni { --logo-glow: #19e65c; position: relative; display: block; width: 100%; height: 100%; }
-.omni::before { content: ""; position: absolute; inset: -16%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, color-mix(in srgb, var(--logo-glow) 55%, transparent) 38%, transparent 70%); opacity: .7; }
-.omni::after { content: ""; position: absolute; inset: -7%; border-radius: 50%; pointer-events: none; background: conic-gradient(from 0deg, transparent 0 55%, var(--logo-glow) 100%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
-.omni-hazard { --logo-glow: var(--hazard); }
-.omni-red { --logo-glow: var(--warning); }
 .omni-button { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 50%; background: none; -webkit-tap-highlight-color: transparent; }
 .omni-button:active { transform: scale(.96); }
-.omni-logo { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 50%; pointer-events: none; }
+.omni-logo { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 50%; pointer-events: none; }
 .hero { position: relative; min-height: 356px; padding: 55px 0 42px; display: grid; grid-template-columns: 1fr; justify-items: center; align-items: center; border-bottom: 1px solid rgba(115, 154, 132, .18); }
 .hero-copy { grid-row: 2; width: 100%; z-index: 1; text-align: center; }
 .eyebrow { color: var(--lime); letter-spacing: var(--track-wide); font-size: 12px; font-weight: 700; margin: 0 0 13px; }
@@ -577,14 +572,10 @@ button:not(:disabled) { cursor: pointer; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 @keyframes omni-glow { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
-@keyframes omni-rotate { to { transform: rotate(360deg); } }
-@keyframes omni-aura { 0%, 100% { opacity: .45; transform: scale(.94); } 50% { opacity: .85; transform: scale(1.06); } }
 @keyframes scanlines { to { background-position: 0 4px; } }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.reduced-motion) .app-root::after { content: ""; position: fixed; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(0deg, #0000002b 0 1px, transparent 1px 4px); animation: scanlines 9s linear infinite; }
   html:not(.reduced-motion) .hero-art::before { animation: omni-glow 6s ease-in-out infinite; }
-  html:not(.reduced-motion) .omni::before { animation: omni-aura 3.2s ease-in-out infinite; }
-  html:not(.reduced-motion) .omni::after { animation: omni-rotate 4.5s linear infinite; }
 }
 .has-photo::before { inset: -12px; opacity: .55; background: var(--art) center / cover no-repeat; filter: blur(14px) brightness(.55) saturate(1.2); }
 .card-photo { position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; object-position: bottom center; filter: drop-shadow(0 4px 8px #0008); }
