@@ -23,10 +23,12 @@ the battle card slot. Cards keep a fixed portrait proportion when hidden or reve
 
 ## Layout
 
-The hub is centered in a maximum-width shell. Desktop uses a two-column action
-grid and side-by-side battle cards. Narrow screens keep both cards visible while
-the stat chooser stays fixed within thumb reach. Safe-area insets, vertical
-scrolling, and 44px minimum action heights are supported.
+The hub is centered in a maximum-width shell. In battle, your card is shown at full size in the
+profile-card style (blurred backdrop, sprite sized to the art frame, two-column stat grid) and the stat
+tiles on it are the controls. After a round is revealed the rival card appears at the same size: wide
+screens show both side by side, phones switch between them with tabs or a swipe. Arena adds the ability
+and hint buttons under the card. Safe-area insets, vertical scrolling, and 44px minimum action heights
+are supported.
 
 ## Motion and accessibility
 

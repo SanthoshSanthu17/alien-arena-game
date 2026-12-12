@@ -2,14 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp,
   Clapperboard, Crown, Flame, Gamepad2, Grid2X2, Heart, History as HistoryIcon, Layers3, Play,
-  RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX, Zap,
+  RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
+import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
+import { IconMark } from "./CardArt";
 import { IntroSplash } from "./IntroSplash";
 import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { pick, say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { OnlineDuel } from "./OnlineDuel";
+import { PowerBar, type PowerState } from "./PowerBar";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
   aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, playRound,
@@ -36,56 +39,14 @@ function readSettings(): Settings {
   try { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
   catch { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4 }; }
 }
-function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
-  const [photoFailed, setPhotoFailed] = useState(false);
-  const photo = photoFailed ? null : getArtworkUrl(card);
-  const [light, shade] = ["#b9ed75", "#518e58"];
-  const variant = card.rank % 4;
-  const eyePositions = card.rank % 3 === 0 ? [70, 90, 110] : [74, 106];
-  const headPath = [
-    "M58 54 Q55 19 90 18 Q125 19 122 54 L117 86 Q106 107 90 112 Q74 107 63 86 Z",
-    "M60 51 Q60 17 90 13 Q120 17 120 51 L115 83 Q105 106 90 110 Q75 106 65 83 Z",
-    "M62 43 L76 19 L104 19 L118 43 L115 84 L90 111 L65 84 Z",
-    "M56 51 Q57 20 90 16 Q123 20 124 51 L115 81 Q107 104 90 109 Q73 104 65 81 Z",
-  ][variant];
-  if (photo) return <div className={`artwork has-photo ${large ? "artwork-large" : ""}`} style={{ "--art": `url(${photo})` } as React.CSSProperties}>
-    <img className="card-photo" src={photo} alt={`${card.name} artwork`} loading="lazy" decoding="async" onError={() => setPhotoFailed(true)} />
-  </div>;
-  return <div className={`artwork ${large ? "artwork-large" : ""}`} aria-label={`Original generated alien portrait for ${card.name}`}>
-    <svg className="portrait-svg" viewBox="0 0 180 140" aria-hidden="true">
-      <defs>
-        <linearGradient id={`skin-${card.id}`} x1="0" x2="1" y1="0" y2="1"><stop stopColor={light} /><stop offset="1" stopColor={shade} /></linearGradient>
-        <radialGradient id={`glow-${card.id}`}><stop stopColor={light} stopOpacity=".5" /><stop offset="1" stopColor={light} stopOpacity="0" /></radialGradient>
-      </defs>
-      <circle cx="90" cy="61" r="67" fill={`url(#glow-${card.id})`} />
-      <path d="M22 143 Q30 111 60 105 L70 98 L110 98 L120 105 Q150 111 158 143Z" fill="#14231f" stroke={shade} strokeWidth="2" />
-      <path d="M77 91 L76 111 Q90 124 104 111 L103 91Z" fill={`url(#skin-${card.id})`} />
-      {variant === 0 && <path d="M70 31 L61 10 L82 24 M110 31 L119 10 L98 24" fill={shade} stroke={light} strokeWidth="2" />}
-      {variant === 1 && <path d="M78 20 L82 3 L89 18 M101 20 L108 3 L108 23" fill="none" stroke={light} strokeWidth="4" strokeLinecap="round" />}
-      {variant === 2 && <path d="M63 40 L45 31 L61 57 M117 40 L135 31 L119 57" fill={shade} stroke={light} strokeWidth="2" />}
-      {variant === 3 && <path d="M68 28 Q90 5 112 28 L108 39 Q90 26 72 39Z" fill={shade} stroke={light} strokeWidth="2" />}
-      <path d={headPath} fill={`url(#skin-${card.id})`} stroke={light} strokeWidth="2" />
-      <path d="M65 56 Q90 43 115 56" fill="none" stroke="#f4ffe4" strokeOpacity=".32" strokeWidth="2" />
-      {eyePositions.map((x, index) => <g key={x}>
-        <ellipse cx={x} cy={63 + (index % 2) * 2} rx={eyePositions.length === 3 ? 5 : 8} ry="4.3" fill="#10201d" />
-        <circle cx={x} cy={63 + (index % 2) * 2} r="1.8" fill="#f3ffb2" />
-      </g>)}
-      <path d="M78 83 Q90 88 102 83 M84 96 Q90 99 96 96" fill="none" stroke="#17231f" strokeWidth="2" strokeLinecap="round" />
-      <path d={`M${variant % 2 ? 72 : 108} 73 L${variant % 2 ? 80 : 100} 78`} stroke="#efffcf" strokeOpacity=".55" strokeWidth="2" />
-      <path d="M44 129 Q90 116 136 129" fill="none" stroke={light} strokeOpacity=".6" strokeWidth="2" />
-    </svg>
-  </div>;
-}
-function AlienCard({ card, hidden = false, compact = false, selectedStat }: { card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }) {
-  if (!card || hidden) return <div className={`alien-card card-back ${compact ? "card-compact" : ""}`} aria-label="Hidden opponent card">
-    <OmnitrixEmblem className="back-emblem" />
-  </div>;
-  return <article className={`alien-card ${compact ? "card-compact" : ""}`}>
+// Collection tile. Battles use BattleCard instead.
+function AlienCard({ card }: { card: Card }) {
+  return <article className="alien-card card-compact">
     <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span></div>
     <IconMark card={card} />
     <div className="card-name">{card.name}</div>
     <div className="card-stats">
-      {stats.map((stat) => <div key={stat} className={`mini-stat ${selectedStat === stat ? "stat-selected" : ""}`}>
+      {stats.map((stat) => <div key={stat} className="mini-stat">
         <span>{statLabels[stat]}</span><b>{formatStat(stat, stat === "rank" ? card.rank : card[stat])}</b>
       </div>)}
     </div>
@@ -119,11 +80,14 @@ function App() {
   const [revealed, setRevealed] = useState(false);
   const [revealedStat, setRevealedStat] = useState<Stat | null>(null);
   const [revealedCards, setRevealedCards] = useState<{ player: Card; opponent: Card } | null>(null);
+  const [revealedWinner, setRevealedWinner] = useState<RoundResult["winner"] | null>(null);
   const [message, setMessage] = useState("");
   const [tutorialStep, setTutorialStep] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
+  // The timer that ends the post-round reveal. Only one runs at a time, and NEXT ROUND cancels it.
+  const hideTimer = useRef<number | null>(null);
   // Commentary only speaks on the battle screen and never while the leave dialog is open (timers can still fire behind it).
   const canSpeak = useRef(false);
   canSpeak.current = screen === "battle" && battlePanel !== "leave";
@@ -247,6 +211,7 @@ function App() {
       setGame(current);
       setRevealed(true);
       setRevealedStat(stat);
+      setRevealedWinner(result.winner);
       setMessage(result.message);
       playUiTone(result.winner === "tie" ? "tie" : "reveal", settings.volume, settings.sound);
       if (current.status === "playing") {
@@ -260,6 +225,14 @@ function App() {
     window.setTimeout(tick, pauseMs + 420);
   }, [settings.sound, settings.volume, settings.roundPause, narrateRound]);
 
+  const scheduleHide = (ms: number) => {
+    if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => { hideTimer.current = null; setRevealed(false); }, ms);
+  };
+  const skipReveal = () => {
+    if (hideTimer.current !== null) { window.clearTimeout(hideTimer.current); hideTimer.current = null; }
+    setRevealed(false);
+  };
   const startGame = (continueSaved = false) => {
     stop();
     const next = continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now());
@@ -268,6 +241,7 @@ function App() {
     setRevealed(false);
     setRevealedStat(null);
     setRevealedCards(null);
+    setRevealedWinner(null);
     setPendingStat(null);
     setBattlePanel(null);
     setMessage("Choose a stat. Higher wins, except rank: lower wins.");
@@ -293,6 +267,7 @@ function App() {
       setGame(result.state);
       setRevealed(true);
       setRevealedStat(stat);
+      setRevealedWinner(result.winner);
       setMessage(result.message);
       setSelectedAbility(false);
       playUiTone(result.winner === "tie" ? "tie" : "reveal", settings.volume, settings.sound);
@@ -301,7 +276,7 @@ function App() {
         setSavedGame(result.state);
         if (result.state.currentPlayer === "opponent") performAi(result.state);
       }
-      window.setTimeout(() => setRevealed(false), settings.roundPause * 1000);
+      scheduleHide(settings.roundPause * 1000);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "That move could not be played.");
     }
@@ -347,6 +322,7 @@ function App() {
       setPendingStat(null);
       setRevealed(true);
       setRevealedStat(stat);
+      setRevealedWinner(result.winner);
       setMessage(result.message);
       setSelectedAbility(false);
       playUiTone(result.winner === "tie" ? "tie" : "reveal", settings.volume, settings.sound);
@@ -355,7 +331,7 @@ function App() {
         setSavedGame(result.state);
         if (result.state.currentPlayer === "opponent") performAi(result.state);
       }
-      window.setTimeout(() => setRevealed(false), settings.roundPause * 1000);
+      scheduleHide(settings.roundPause * 1000);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "That move could not be played.");
     }
@@ -425,38 +401,43 @@ function App() {
     if (!game) return null;
     const [player, opponent] = game.players;
     const playerCard = revealed && revealedCards ? revealedCards.player : player.deck[0] ? getCard(player.deck[0].cardId) : null;
-    const opponentCard = revealed && revealedCards ? revealedCards.opponent : opponent.deck[0] ? getCard(opponent.deck[0].cardId) : null;
+    // The rival card is never drawn until the round is revealed.
+    const opponentCard = revealed && revealedCards ? revealedCards.opponent : null;
     const isPlayerTurn = game.currentPlayer === "player";
     const roundsPlayed = Math.max(0, game.round - 1);
-    const affordable = playerCard && player.energy + 1 >= playerCard.ability.cost;
-    const waitingForReveal = game.mode === "arena" && game.status === "playing" && !isPlayerTurn && !revealed && pendingStat !== null;
+    const arena = game.mode === "arena";
+    const affordable = playerCard !== null && player.energy + 1 >= playerCard.ability.cost;
+    const waitingForReveal = arena && game.status === "playing" && !isPlayerTurn && !revealed && pendingStat !== null;
+    const canAct = !revealed && (isPlayerTurn || waitingForReveal);
+    const canPick = isPlayerTurn && !revealed && game.status === "playing";
     // Hint numbers belong to the round they were bought in: game.round moves on as soon as a round is played, so they vanish then.
-    const hintBought = game.mode === "arena" && hasBoughtHint(game, "player");
+    const hintBought = arena && hasBoughtHint(game, "player");
     const odds = hintBought && !revealed ? hintOdds(game, "player") : null;
     const bestOdds = odds ? Math.max(...stats.map((stat) => odds[stat])) : 0;
     const bestStat = odds ? stats.find((stat) => odds[stat] === bestOdds) ?? null : null;
-    const hintNote = !odds ? "See your win chances before you choose" : waitingForReveal && pendingStat ? `Your chance on ${statLabels[pendingStat].toUpperCase()}: ${odds[pendingStat]}%` : bestStat ? `Best chance: ${statLabels[bestStat].toUpperCase()} ${bestOdds}%` : "";
+    const hintNote = odds && waitingForReveal && pendingStat ? `Your odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "See win chances";
+    const abilityState: PowerState = !playerCard || !canAct ? "waiting" : selectedAbility ? "armed" : affordable ? "ready" : "locked";
+    const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
+    const abilityNote = abilityState === "armed" ? "Armed for this round" : abilityState === "ready" ? "Tap to arm" : abilityState === "locked" ? "Low energy" : "Not available now";
+    const rule = arena ? "Ability bonuses apply · lower rank wins" : "Higher wins · lower rank wins";
+    const tone: StatTone = revealed ? (revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie") : "incoming";
+    const rivalTone: StatTone = revealedWinner === "opponent" ? "win" : revealedWinner === "player" ? "lose" : "tie";
     return <main className="shell game-shell">
       <header className="topbar"><button className="back-link" onClick={() => setBattlePanel("leave")} aria-haspopup="dialog"><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div>
         <div className="topbar-right"><button className="icon-button" onClick={() => setBattlePanel("log")} aria-haspopup="dialog" aria-label={`Combat log, ${roundsPlayed} ${roundsPlayed === 1 ? "round" : "rounds"} played`}><BookOpen size={18} />{roundsPlayed > 0 && <span className="icon-badge" aria-hidden="true">{roundsPlayed > 99 ? "99+" : roundsPlayed}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></div></header>
-      <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {player.health} <Zap size={13} /> {player.energy}/5</div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{game.mode === "arena" && <div className="resource-row"><Heart size={13} /> {opponent.health} <Zap size={13} /> {opponent.energy}/5</div>}</div></div>
-      <section className={`battle-arena ${revealed ? "is-revealed" : ""}`}>
-        <div className="arena-labels"><span>YOUR CARD</span><span>RIVAL CARD</span></div>
-        <div className="versus-row"><div className="battle-slot"><AlienCard card={playerCard} compact selectedStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} /></div><div className="versus-mark"><span>VS</span><i /></div><div className="battle-slot"><AlienCard card={opponentCard} hidden={!revealed} compact selectedStat={revealed ? revealedStat : null} /></div></div>
+      <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{arena && <div className="resource-row"><Heart size={13} /> {player.health}<EnergyPips value={player.energy} /></div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{arena && <div className="resource-row"><Heart size={13} /> {opponent.health}<EnergyPips value={opponent.energy} /></div>}</div></div>
+      <section className="battle-arena">
+        {playerCard && <DuelStage revealed={revealed} caption={canPick ? `Tap a stat to play it · ${rule}` : rule}
+          mine={<BattleCard card={playerCard} side="mine" onPick={chooseStat} pickable={canPick} focusStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} tone={tone} odds={odds} bestStat={isPlayerTurn ? bestStat : null} />}
+          rival={opponentCard ? <BattleCard card={opponentCard} side="rival" focusStat={revealedStat} tone={rivalTone} /> : null} />}
         {revealed
-          ? <div className="result-banner" role="status">{message}</div>
+          ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{message}</span><button type="button" className="continue-round" onClick={skipReveal} style={{ "--pause": `${settings.roundPause}s` } as React.CSSProperties}>NEXT ROUND <ArrowRight size={14} /></button></div>
           : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
-        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${selectedAbility ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !affordable} onClick={toggleAbility}>
-          <Zap size={16} /><span><b>{playerCard.ability.name}</b><small>{playerCard.ability.description} · {playerCard.ability.cost} ENERGY</small></span><span className="ability-state">{selectedAbility ? "ARMED" : affordable ? "ACTIVATE" : "LOW ENERGY"}</span>
-        </button>}
-        {game.mode === "arena" && playerCard && <button className={`ability-toggle ${hintBought ? "ability-active" : ""}`} disabled={revealed || !(isPlayerTurn || waitingForReveal) || !canBuyHint(game, "player")} onClick={buyPlayerHint}>
-          <CircleHelp size={16} /><span><b>HINT · {HINT_COST} ENERGY</b><small>{hintNote}</small></span><span className="ability-state">{hintBought ? "USED" : player.energy >= HINT_COST ? "BUY" : "LOW ENERGY"}</span>
-        </button>}
+        {arena && playerCard && !revealed && <PowerBar
+          ability={{ state: abilityState, name: playerCard.ability.name, cost: playerCard.ability.cost, note: abilityNote, description: playerCard.ability.description, onUse: toggleAbility }}
+          hint={{ state: hintState, name: "Hint", cost: HINT_COST, note: hintNote, description: `Shows your win chance on every stat of this card for this round. It never reveals the opponent's card. Once per round.`, onUse: buyPlayerHint }} />}
         {waitingForReveal && <button className="button button-primary reveal-button" onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
       </section>
-      <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>{game.mode === "classic" ? "Higher wins · lower rank wins" : "Ability bonuses apply"}</small></div>
-        <div className="stat-grid">{stats.map((stat) => <button key={stat} className={`stat-button ${odds && isPlayerTurn && stat === bestStat ? "stat-best" : ""}`} disabled={!isPlayerTurn || revealed || game.status !== "playing"} onClick={() => chooseStat(stat)}><span>{statLabels[stat]}</span><b>{playerCard ? formatStat(stat, stat === "rank" ? playerCard.rank : playerCard[stat]) : "—"}</b><ArrowRight size={13} />{odds && isPlayerTurn && <small>{odds[stat]}%</small>}</button>)}</div>
-      </div>
       {battlePanel === "log" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal history-modal log-modal" role="dialog" aria-modal="true" aria-labelledby="combat-log-title" onClick={(event) => event.stopPropagation()}>
         <div className="panel-heading"><h3 id="combat-log-title">Combat log</h3><span>{game.log.length} {game.log.length === 1 ? "ENTRY" : "ENTRIES"}</span></div>
         <button className="icon-button modal-close" onClick={() => setBattlePanel(null)} aria-label="Close combat log" autoFocus>×</button>
@@ -478,7 +459,7 @@ function App() {
     <div className="collection-controls"><label className="search-field"><span className="sr-only">Search characters</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search roster..." /></label>
       <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort cards"><option value="name">Name A–Z</option><option value="rank">Rank</option><option value="power">Power</option></select>
     </div><div className="collection-meta"><span>SHOWING {filteredCards.length} / 52</span><span>ALL CARDS DISCOVERED</span></div>
-    <div className="collection-grid">{filteredCards.map((card) => <button key={card.id} className="collection-card" onClick={() => setDetailCard(card)}><AlienCard card={card} compact /><span className="collection-open">VIEW PROFILE <ArrowRight size={13} /></span></button>)}</div>
+    <div className="collection-grid">{filteredCards.map((card) => <button key={card.id} className="collection-card" onClick={() => setDetailCard(card)}><AlienCard card={card} /><span className="collection-open">VIEW PROFILE <ArrowRight size={13} /></span></button>)}</div>
     {filteredCards.length === 0 && <div className="empty-state">No cards match those filters.</div>}
     {detailCard && <CardModal card={detailCard} onClose={() => setDetailCard(null)} />}
   </main>;
@@ -506,7 +487,7 @@ function App() {
     </div><p className="version-note">ALIEN ARENA · BUILD 0.1.0 · This independent fan concept is not affiliated with any rights holder.</p>
   </main>;
 
-  const onlinePage = () => <OnlineDuel AlienCard={AlienCard} onBack={() => setScreenWithNav("home")} roundPause={settings.roundPause} />;
+  const onlinePage = () => <OnlineDuel onBack={() => setScreenWithNav("home")} roundPause={settings.roundPause} />;
 
   const tutorial = () => {
     const steps = [

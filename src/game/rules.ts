@@ -230,7 +230,7 @@ export function playRound(
       healed = Math.min(100 - winnerState.health, ROUND_RECOVERY);
       winnerState.health += healed;
     }
-    message = `${winnerState.name} wins ${formatStat(stat, pValue)} to ${formatStat(stat, oValue)}${state.mode === "arena" ? ` and deals ${damage} damage${healed ? `, recovering ${healed} health` : ""}` : ""}.`;
+    message = `${winnerState.name === "You" ? "You win" : `${winnerState.name} wins`} ${formatStat(stat, pValue)} to ${formatStat(stat, oValue)}${state.mode === "arena" ? ` and deals ${damage} damage${healed ? `, recovering ${healed} health` : ""}` : ""}.`;
   }
   state.round++;
   const chooser = original.currentPlayer === "player" ? player : opponent;

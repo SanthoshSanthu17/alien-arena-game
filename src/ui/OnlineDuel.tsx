@@ -1,14 +1,13 @@
-import { useState, type ComponentType } from "react";
+import { useState } from "react";
 import { ArrowLeft, ArrowRight, Copy, Info, LockKeyhole, Zap } from "lucide-react";
-import { formatStat, stats, statLabels, type Card, type Stat } from "../data/cards";
+import { formatStat } from "../data/cards";
 import { getCard } from "../game/rules";
 import { ROOM_CODE_PATTERN } from "../online/protocol";
 import { useOnline } from "../online/useOnline";
+import { BattleCard, DuelStage, type StatTone } from "./BattleCard";
 import { OmnitrixEmblem } from "./OmnitrixEmblem";
 
-type CardView = ComponentType<{ card: Card | null; hidden?: boolean; compact?: boolean; selectedStat?: Stat | null }>;
-
-export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: CardView; onBack: () => void; roundPause?: number }) {
+export function OnlineDuel({ onBack, roundPause = 4 }: { onBack: () => void; roundPause?: number }) {
   const { state, create, join, pick, leave } = useOnline(roundPause * 1000);
   const [name, setName] = useState(() => localStorage.getItem("alien-arena-name") ?? "Player");
   const [code, setCode] = useState("");
@@ -26,24 +25,29 @@ export function OnlineDuel({ AlienCard, onBack, roundPause = 4 }: { AlienCard: C
         : `${reveal.outcome === "you" ? "You win" : `${state.theirName} wins`} ${formatStat(reveal.stat, reveal.yourValue)} to ${formatStat(reveal.stat, reveal.theirValue)}.`
       : "";
     const done = state.phase === "finished";
+    const mineTone: StatTone = !reveal ? "chosen" : reveal.outcome === "you" ? "win" : reveal.outcome === "them" ? "lose" : "tie";
+    const theirTone: StatTone = reveal?.outcome === "them" ? "win" : reveal?.outcome === "you" ? "lose" : "tie";
     return <main className="shell game-shell">
       <header className="topbar"><button className="back-link" onClick={exit}><ArrowLeft size={17} /> LEAVE</button><div className="battle-title"><span>ONLINE · ROOM {state.code}</span><b>ROUND {String(Math.max(1, reveal ? view.round : view.round)).padStart(2, "0")}</b></div><span /></header>
       <div className="battle-score"><div className="fighter"><span>{state.yourName.toUpperCase()}</span><b>{view.yourCount}<small> CARDS</small></b></div><div className="pot-counter"><span>POT</span><b>{view.pot}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>{state.theirName.toUpperCase()}</b></span><b>{view.theirCount}<small> CARDS</small></b></div></div>
-      <section className={`battle-arena ${reveal ? "is-revealed" : ""}`}>
-        <div className="arena-labels"><span>YOUR CARD</span><span>RIVAL CARD</span></div>
-        <div className="versus-row"><div className="battle-slot"><AlienCard card={mine} compact selectedStat={reveal?.stat ?? null} /></div><div className="versus-mark"><span>VS</span><i /></div><div className="battle-slot"><AlienCard card={theirs} hidden={!reveal} compact selectedStat={reveal?.stat ?? null} /></div></div>
-        <div className="turn-banner" aria-live="polite"><span className={view.yourTurn ? "turn-dot" : "turn-dot cpu"} />{done ? "MATCH COMPLETE" : reveal ? "REVEALING" : view.yourTurn ? "YOUR TURN — SELECT A STAT" : `WAITING FOR ${state.theirName.toUpperCase()}`}</div>
-        {reveal && <div className="result-banner" role="status">{banner}</div>}
-        {done && <div className="online-end">
-          <div className="result-emblem"><OmnitrixEmblem /></div>
-          <h2>{view.winner === "you" ? "Victory." : view.winner === "draw" ? "Stalemate." : "Defeated."}</h2>
-          {state.notice && <p>{state.notice}</p>}
-          <button className="button button-primary" onClick={exit}>RETURN TO HUB <ArrowRight size={15} /></button>
-        </div>}
+      <section className="battle-arena">
+        {done
+          ? <div className="online-end">
+            <div className="result-emblem"><OmnitrixEmblem /></div>
+            <h2>{view.winner === "you" ? "Victory." : view.winner === "draw" ? "Stalemate." : "Defeated."}</h2>
+            {banner && <p>{banner}</p>}
+            {state.notice && <p>{state.notice}</p>}
+            <button className="button button-primary" onClick={exit}>RETURN TO HUB <ArrowRight size={15} /></button>
+          </div>
+          : <>
+            {mine && <DuelStage revealed={!!reveal} caption={view.yourTurn && !reveal ? "Tap a stat to play it · Higher wins · lower rank wins" : "Higher wins · lower rank wins"}
+              mine={<BattleCard card={mine} side="mine" onPick={pick} pickable={view.yourTurn && !reveal} focusStat={reveal?.stat ?? null} tone={mineTone} />}
+              rival={theirs ? <BattleCard card={theirs} side="rival" focusStat={reveal?.stat ?? null} tone={theirTone} /> : null} />}
+            {reveal
+              ? <div className={`result-bar tone-${mineTone}`} role="status"><span className="result-text">{banner}</span></div>
+              : <div className="turn-banner" aria-live="polite"><span className={view.yourTurn ? "turn-dot" : "turn-dot cpu"} />{view.yourTurn ? "YOUR TURN — SELECT A STAT" : `WAITING FOR ${state.theirName.toUpperCase()}`}</div>}
+          </>}
       </section>
-      {!done && <div className="stat-picker"><div className="stat-picker-heading"><span>CHOOSE COMPARISON</span><small>Higher wins · lower rank wins</small></div>
-        <div className="stat-grid">{stats.map((stat) => <button key={stat} className="stat-button" disabled={!view.yourTurn || !!reveal} onClick={() => pick(stat)}><span>{statLabels[stat]}</span><b>{mine ? formatStat(stat, stat === "rank" ? mine.rank : mine[stat]) : "—"}</b><ArrowRight size={13} /></button>)}</div>
-      </div>}
     </main>;
   }
 
