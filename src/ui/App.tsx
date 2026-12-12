@@ -10,7 +10,8 @@ import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
 import { IconMark } from "./CardArt";
 import { IntroSplash } from "./IntroSplash";
 import { OmnitrixEmblem } from "./OmnitrixEmblem";
-import { pick, say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
+import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
+import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
 import { OnlineDuel } from "./OnlineDuel";
 import { PowerBar, type PowerState } from "./PowerBar";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
@@ -86,12 +87,18 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
-  // The timer that ends the post-round reveal. Only one runs at a time, and NEXT ROUND cancels it.
+  // The timer that ends the post-round reveal. Only one runs at a time.
   const hideTimer = useRef<number | null>(null);
   // Commentary only speaks on the battle screen and never while the leave dialog is open (timers can still fire behind it).
   const canSpeak = useRef(false);
   canSpeak.current = screen === "battle" && battlePanel !== "leave";
-  const speak = useCallback((event: string, text: string, priority: Priority) => { if (canSpeak.current) say(event, text, priority); }, []);
+  // `waitIf` lets a low-priority line wait for the current one to finish, and is dropped if it is no longer true by then.
+  const speak = useCallback((event: string, text: string, priority: Priority, waitIf?: () => boolean) => { if (canSpeak.current) say(event, text, priority, waitIf); }, []);
+  // What the screen shows right now, so a delayed spoken line can check it is still about the current round.
+  const live = useRef({ round: 0, revealed: false });
+  live.current = { round: game?.round ?? 0, revealed };
+  // Consecutive round wins for each side this match, for commentary.
+  const streaks = useRef({ player: 0, opponent: 0 });
 
   useEffect(() => {
     loadGame().then((save) => {
@@ -117,11 +124,20 @@ function App() {
   useEffect(() => { if (screen !== "battle" && screen !== "results") stop(); }, [screen]);
   useEffect(() => { if (battlePanel === "leave") stop(); }, [battlePanel]);
   // Round intro: spoken once the previous result has been shown (revealed goes false), so it never fights the result line.
+  // The round number is game.round, the same value the round header shows once the reveal is over.
   useEffect(() => {
     if (screen !== "battle" || !game || game.status !== "playing" || revealed) return;
     const key = `round-${game.id}-${game.round}-${game.currentPlayer}`;
-    if (game.currentPlayer === "player") speak(key, pick("turn", [`Round ${game.round}. Your turn. Pick a stat.`, `Round ${game.round}. You're up. Choose a stat.`, `Round ${game.round}. Your move. Pick a stat.`]), 2);
-    else if (pendingStat === null) speak(key, pick("wait", [`Round ${game.round}. Opponent is thinking.`, `Round ${game.round}. The opponent is choosing.`]), 1);
+    const yourTurn = game.currentPlayer === "player";
+    if (!yourTurn && pendingStat !== null) return;
+    const entry = game.players[0].deck[0];
+    const round = game.round;
+    const line = introLine({
+      round, yourTurn, cardName: entry ? getCard(entry.cardId).name : "your card",
+      yourCards: game.players[0].deck.length, theirCards: game.players[1].deck.length, pot: game.pot.length,
+      arena: game.mode === "arena", health: game.players[0].health, energy: game.players[0].energy, streak: streaks.current.player,
+    });
+    speak(key, line, yourTurn ? 2 : 1, () => live.current.round === round && !live.current.revealed);
   }, [screen, game?.id, game?.round, game?.currentPlayer, game?.status, revealed]);
   // Arena, computer's turn: it has shown its stat and waits for REVEAL.
   useEffect(() => {
@@ -130,14 +146,14 @@ function App() {
     const card = entry ? getCard(entry.cardId) : null;
     const canArm = card !== null && game.players[0].energy + 1 >= card.ability.cost;
     const ability = card?.ability.effect === "guard" ? `take only ${GUARDED_DAMAGE} damage if you lose` : "boost your stat";
-    speak(`prompt-${game.id}-${game.round}`, `${pick("chose", ["The opponent chose", "The opponent picked"])} ${statLabels[pendingStat]}. ${canArm ? `Activate your ability to ${ability}, or hit reveal.` : "Hit reveal."}`, 2);
+    speak(`prompt-${game.id}-${game.round}`, promptLine(pendingStat, canArm, ability), 2);
   }, [screen, pendingStat, game?.round]);
   useEffect(() => {
     if (game?.status === "finished" && processedResult.current !== game.id) {
       processedResult.current = game.id;
       const outcome = game.winner ?? "draw";
       playUiTone(outcome === "player" ? "victory" : outcome === "draw" ? "tie" : "defeat", settings.volume, settings.sound);
-      speak(`end-${game.id}`, outcome === "player" ? "Victory! You win the match." : outcome === "draw" ? "The match ends in a draw." : "Defeat. The computer wins the match.", 5);
+      speak(`end-${game.id}`, matchEndLine(outcome), 5);
       const xp = outcome === "draw" ? 15 : outcome === "player" ? 50 : 25;
       setProfile((current) => {
         const next = {
@@ -169,21 +185,27 @@ function App() {
 
   // Same numbers as the result banner: both values come from the round result, damage and healing from the state change.
   const narrateRound = useCallback((before: GameState, result: RoundResult, stat: Stat) => {
+    const won = result.winner === "player";
+    const lost = result.winner === "opponent";
+    streaks.current = { player: won ? streaks.current.player + 1 : 0, opponent: lost ? streaks.current.opponent + 1 : 0 };
     if (result.state.status === "finished") return;
-    const key = `result-${before.id}-${before.round}`;
-    if (result.winner === "tie") { speak(key, pick("tie", ["Tie! The pot grows.", "A tie! The pot grows."]), 4); return; }
     const arena = before.mode === "arena";
-    const playerWon = result.winner === "player";
-    const winnerIndex = playerWon ? 0 : 1;
-    const healed = arena ? result.state.players[winnerIndex].health - before.players[winnerIndex].health : 0;
-    const winnerValue = formatStat(stat, playerWon ? result.playerValue : result.opponentValue);
-    const loserValue = formatStat(stat, playerWon ? result.opponentValue : result.playerValue);
-    if (playerWon) {
-      speak(key, `${pick("win", ["You win this round!", "You take this round!", "Round won!"])} ${winnerValue} beats ${loserValue}.${arena ? ` ${result.damage} damage dealt${healed ? `, and you recover ${healed} health` : ""}.` : ""}`, 4);
-      return;
-    }
-    const lowHealth = arena && result.damage > 0 && result.state.players[0].health <= 30;
-    speak(key, `${pick("loss", ["The computer takes this round.", "The computer wins this round."])} ${winnerValue} beats ${loserValue}${arena ? `, ${result.damage} damage dealt` : ""}.${healed ? ` It recovers ${healed} health.` : ""}${lowHealth ? " Careful, you're running low on health." : ""}`, 4);
+    const winnerIndex = won ? 0 : 1;
+    const healed = arena && result.winner !== "tie" ? result.state.players[winnerIndex].health - before.players[winnerIndex].health : 0;
+    const mine = before.players[0].deck[0] ? getCard(before.players[0].deck[0].cardId) : null;
+    const theirs = before.players[1].deck[0] ? getCard(before.players[1].deck[0].cardId) : null;
+    const line = roundLine({
+      stat, outcome: result.winner,
+      winnerName: (won ? mine : theirs)?.name ?? "The winner", loserName: (won ? theirs : mine)?.name ?? "the loser",
+      winnerValue: won || result.winner === "tie" ? result.playerValue : result.opponentValue,
+      loserValue: won ? result.opponentValue : result.playerValue,
+      arena, damage: result.damage, healed,
+      potBefore: before.pot.length, potAfter: result.state.pot.length,
+      yourCards: result.state.players[0].deck.length, theirCards: result.state.players[1].deck.length,
+      playerStreak: streaks.current.player, cpuStreak: streaks.current.opponent,
+      yourHealth: result.state.players[0].health,
+    });
+    speak(`result-${before.id}-${before.round}`, line, 4);
   }, [speak]);
 
   const performAi = useCallback((state: GameState) => {
@@ -229,10 +251,6 @@ function App() {
     if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => { hideTimer.current = null; setRevealed(false); }, ms);
   };
-  const skipReveal = () => {
-    if (hideTimer.current !== null) { window.clearTimeout(hideTimer.current); hideTimer.current = null; }
-    setRevealed(false);
-  };
   const startGame = (continueSaved = false) => {
     stop();
     const next = continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now());
@@ -242,6 +260,7 @@ function App() {
     setRevealedStat(null);
     setRevealedCards(null);
     setRevealedWinner(null);
+    streaks.current = { player: 0, opponent: 0 };
     setPendingStat(null);
     setBattlePanel(null);
     setMessage("Choose a stat. Higher wins, except rank: lower wins.");
@@ -258,7 +277,7 @@ function App() {
     const card = getCard(top.cardId);
     if (selectedAbility && game.mode === "arena" && game.players[0].energy + 1 < card.ability.cost) {
       setMessage(`Not enough energy for ${card.ability.name}.`);
-      speak(`short-${game.round}`, `Not enough energy for ${card.ability.name}.`, 3);
+      speak(`short-${game.round}`, lowEnergyLine(card.ability.name), 3);
       return;
     }
     try {
@@ -288,7 +307,9 @@ function App() {
     const next = buyHint(game, "player");
     if (next === game) return;
     setGame(next);
-    speak(`hint-${game.round}`, "Hint unlocked. Check your odds.", 3);
+    const bought = hintOdds(next, "player");
+    const bestOdds = Math.max(...stats.map((stat) => bought[stat]));
+    speak(`hint-${game.round}`, hintLine(stats.find((stat) => bought[stat] === bestOdds) ?? null, bestOdds), 3);
     try {
       await saveGame(next);
       setSavedGame(next);
@@ -299,7 +320,8 @@ function App() {
   const toggleAbility = () => {
     const armed = !selectedAbility;
     setSelectedAbility(armed);
-    if (armed) speak("ability-armed", "Ability armed.", 3);
+    const entry = game?.players[0].deck[0];
+    if (armed && entry) speak(`ability-armed-${game?.round}`, abilityArmedLine(getCard(entry.cardId).ability.name), 3);
   };
   // Arena, computer's turn: the computer has shown its stat. You may arm your ability, then press REVEAL.
   const revealAiRound = async () => {
@@ -310,7 +332,7 @@ function App() {
     const card = getCard(top.cardId);
     if (selectedAbility && game.players[0].energy + 1 < card.ability.cost) {
       setMessage(`Not enough energy for ${card.ability.name}.`);
-      speak(`short-${game.round}`, `Not enough energy for ${card.ability.name}.`, 3);
+      speak(`short-${game.round}`, lowEnergyLine(card.ability.name), 3);
       return;
     }
     setRevealedCards({ player: card, opponent: getCard(rivalTop.cardId) });
@@ -431,7 +453,7 @@ function App() {
           mine={<BattleCard card={playerCard} side="mine" onPick={chooseStat} pickable={canPick} focusStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} tone={tone} odds={odds} bestStat={isPlayerTurn ? bestStat : null} />}
           rival={opponentCard ? <BattleCard card={opponentCard} side="rival" focusStat={revealedStat} tone={rivalTone} /> : null} />}
         {revealed
-          ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{message}</span><button type="button" className="continue-round" onClick={skipReveal} style={{ "--pause": `${settings.roundPause}s` } as React.CSSProperties}>NEXT ROUND <ArrowRight size={14} /></button></div>
+          ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{message}</span></div>
           : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
         {arena && playerCard && !revealed && <PowerBar
           ability={{ state: abilityState, name: playerCard.ability.name, cost: playerCard.ability.cost, note: abilityNote, description: playerCard.ability.description, onUse: toggleAbility }}
@@ -514,7 +536,7 @@ function App() {
 
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
-  return <div className="app-root">
+  return <div className={`app-root ${screen === "battle" ? "no-scanlines" : ""}`.trim()}>
     {screen === "splash" && <IntroSplash onFinish={finishIntro} />}
     {screen === "home" && home()}
     {screen === "play" && playSetup()}

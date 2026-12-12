@@ -1,6 +1,8 @@
 // Live voice commentary (Web Speech API) with priority and interruption.
 // Priorities: 1 ambient, 2 prompts, 3 player actions, 4 results, 5 match end.
-// A new line with equal or higher priority cuts the current line off mid-sentence; a lower one is dropped, never queued.
+// A new line with equal or higher priority cuts the current line off mid-sentence; a lower one is dropped, unless the caller
+// asks it to wait: then it is spoken once the current line ends, but only if its `valid` check still passes (so a late
+// "Round 4" never plays after the game has moved on).
 export type Priority = 1 | 2 | 3 | 4 | 5;
 
 const RATE = 1.05;
@@ -19,6 +21,8 @@ let currentEvent: string | null = null;
 let startTimer = 0;
 let watchdog = 0;
 const lastPick = new Map<string, number>();
+interface Waiting { event: string; text: string; priority: Priority; valid: () => boolean }
+let waiting: Waiting | null = null;
 
 function pickVoice(): SpeechSynthesisVoice | null {
   if (voice || !synth) return voice;
@@ -33,6 +37,9 @@ function finish(id: number) {
   window.clearTimeout(watchdog);
   currentPriority = 0;
   currentEvent = null;
+  const next = waiting;
+  waiting = null;
+  if (next && next.valid()) say(next.event, next.text, next.priority);
 }
 
 // Picks one of several wordings, never the same one twice in a row for a group.
@@ -44,10 +51,25 @@ export function pick(group: string, options: string[]): string {
   return options[index];
 }
 
-export function say(event: string, text: string, priority: Priority): void {
+export function say(event: string, text: string, priority: Priority, waitIf?: () => boolean): void {
   if (!synth || !enabled || volume <= 0) return;
+  try {
+    speakNow(event, text, priority, waitIf);
+  } catch {
+    // Speech must never break the game.
+    currentPriority = 0;
+    currentEvent = null;
+  }
+}
+
+function speakNow(event: string, text: string, priority: Priority, waitIf?: () => boolean): void {
+  if (!synth) return;
   if (currentPriority > 0 && event === currentEvent) return;
-  if (currentPriority > priority) return;
+  if (currentPriority > priority) {
+    if (waitIf) waiting = { event, text, priority, valid: waitIf };
+    return;
+  }
+  waiting = null;
   window.clearTimeout(startTimer);
   window.clearTimeout(watchdog);
   const id = ++currentId;
@@ -72,12 +94,13 @@ export function say(event: string, text: string, priority: Priority): void {
 }
 
 export function stop(): void {
+  waiting = null;
   window.clearTimeout(startTimer);
   window.clearTimeout(watchdog);
   currentId++;
   currentPriority = 0;
   currentEvent = null;
-  synth?.cancel();
+  try { synth?.cancel(); } catch { /* ignore */ }
 }
 
 export function setEnabled(value: boolean): void {
