@@ -15,6 +15,8 @@ import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, pro
 import { OnlineDuel } from "./OnlineDuel";
 import { PowerBar, type PowerState } from "./PowerBar";
 import { useInstall, useOfflineReady } from "./useApp";
+import { runBackClose } from "./backStack";
+import { useBackButton } from "./useBackButton";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
   aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, playRound,
@@ -404,6 +406,19 @@ function App() {
     setScreenWithNav("home");
     clearGame().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear the forfeited match save."));
   };
+  // Phone back button: close what is open, then step out one level, and only leave the app from the hub.
+  useBackButton(() => {
+    if (runBackClose()) return true;
+    if (historyOpen) { setHistoryOpen(false); return true; }
+    if (battlePanel) { setBattlePanel(null); return true; }
+    switch (screen) {
+      case "splash": finishIntro(); return true;
+      case "battle": if (game) setBattlePanel("leave"); else setScreenWithNav("home"); return true;
+      case "tutorial": finishTutorial(); return true;
+      case "home": return false;
+      default: setScreenWithNav("home"); return true;
+    }
+  });
   const home = () => <main className="shell home-shell">
     <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><OmnitrixEmblem /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
       <div className="topbar-right"><span className="online-indicator"><i /> {offlineReady ? "OFFLINE READY" : "ONLINE"}</span><button className="icon-button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon size={19} />{profile.history.length > 0 && <span className="icon-badge" aria-hidden="true">{profile.history.length}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
@@ -463,8 +478,9 @@ function App() {
     const hintNote = odds && waitingForReveal && pendingStat ? `Your odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "See your win chance on every stat";
     const abilityState: PowerState = !playerCard || !canAct ? "waiting" : selectedAbility ? "armed" : affordable ? "ready" : "locked";
     const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
-    const effectText = playerCard?.ability.effect === "guard" ? `Only ${GUARDED_DAMAGE} damage if you lose` : "+12 to your chosen stat";
-    const abilityNote = abilityState === "armed" ? `Armed · ${effectText}` : abilityState === "locked" ? `Low energy · ${effectText}` : effectText;
+    const guard = playerCard?.ability.effect === "guard";
+    const abilityTitle = guard ? "Damage guard" : "+12 boost";
+    const abilityNote = guard ? `Take only ${GUARDED_DAMAGE} damage instead of 10 if you lose` : "+12 to your chosen stat (+12% on Height and Weight)";
     const rule = arena ? "Ability bonuses apply · lower rank wins" : "Higher wins · lower rank wins";
     const tone: StatTone = revealed ? (revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie") : "incoming";
     const rivalTone: StatTone = revealedWinner === "opponent" ? "win" : revealedWinner === "player" ? "lose" : "tie";
@@ -480,7 +496,7 @@ function App() {
           ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{message}</span></div>
           : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
         {arena && playerCard && !revealed && <PowerBar
-          ability={{ state: abilityState, name: playerCard.ability.name, cost: playerCard.ability.cost, note: abilityNote, description: playerCard.ability.description, onUse: toggleAbility }}
+          ability={{ state: abilityState, name: abilityTitle, heading: playerCard.ability.name, badge: abilityState === "armed" ? "ARMED" : undefined, cost: playerCard.ability.cost, note: abilityNote, description: playerCard.ability.description, onUse: toggleAbility }}
           hint={{ state: hintState, name: "Hint", cost: HINT_COST, note: hintNote, description: `Shows your win chance on every stat of this card for this round. It never reveals the opponent's card. Once per round.`, onUse: buyPlayerHint }} />}
         {waitingForReveal && <button className="button button-primary reveal-button" onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
       </section>

@@ -30,7 +30,7 @@ const names = [
 type AbilityEffect = "boost" | "guard";
 // What each ability effect does in Arena mode (the numbers are applied in src/game/rules.ts).
 const effectRules: Record<AbilityEffect, { description: string; cost: number }> = {
-  boost: { description: "+12 to your chosen stat (+12% on Height and Weight).", cost: 2 },
+  boost: { description: "+12 to your chosen stat. On Height and Weight it adds 12% instead, and on Rank it lowers your rank by 12.", cost: 2 },
   guard: { description: "Take only 5 damage instead of 10 if you lose.", cost: 2 },
 };
 

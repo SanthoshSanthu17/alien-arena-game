@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
-import { artworkAspect } from "../data/artworkAspect";
-import { artworkSlug, getArtworkUrl, getBackdropUrl } from "../data/artwork";
+import { artworkAspect, artworkTint } from "../data/artworkAspect";
+import { artworkSlug, getArtworkUrl } from "../data/artwork";
 import type { Card } from "../data/cards";
 
 export function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
@@ -43,16 +43,17 @@ export function IconMark({ card, large = false }: { card: Card; large?: boolean 
     </svg>
   </div>;
 }
-// Battle-card portrait. A small pre-blurred copy of the art fills the whole frame, and the sharp sprite is sized to the frame's
-// height so every character (tall, wide or tiny) uses the full card height. Very wide sprites may lose a little off the
-// sides (see --max-crop in styles.css) instead of leaving an empty band above them.
+// Battle-card portrait. Every card shares the same arena backdrop; only a soft glow in the character's own colour changes.
+// The sprite is sized to the frame's height, so every character (tall, wide or tiny) uses the full card height.
+// Very wide sprites may lose a little off the sides (see --keep-width in styles.css) instead of leaving an empty band above them.
 export function FighterArt({ card }: { card: Card }) {
   const [photoFailed, setPhotoFailed] = useState(false);
   const [measured, setMeasured] = useState<number | null>(null);
   const photo = photoFailed ? null : getArtworkUrl(card);
   if (!photo) return <div className="fighter-art"><IconMark card={card} large /></div>;
-  const aspect = artworkAspect[artworkSlug(card.name)] ?? measured ?? 0.75;
-  return <div className="fighter-art has-backdrop" style={{ "--backdrop": `url(${getBackdropUrl(card)})`, "--sprite-aspect": aspect } as CSSProperties}>
+  const slug = artworkSlug(card.name);
+  const aspect = artworkAspect[slug] ?? measured ?? 0.75;
+  return <div className="fighter-art has-aura" style={{ "--tint": artworkTint[slug] ?? "120, 190, 140", "--sprite-aspect": aspect } as CSSProperties}>
     <img className="fighter-sprite" src={photo} alt={`${card.name} artwork`} decoding="async" draggable={false}
       onLoad={(event) => setMeasured(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)}
       onError={() => setPhotoFailed(true)} />
