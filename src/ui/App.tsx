@@ -15,6 +15,7 @@ import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commenta
 import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
 import { OnlineDuel } from "./OnlineDuel";
 import { PowerBar, type PowerState } from "./PowerBar";
+import { THEME_CYCLE_MS, UI_THEMES, applyThemeToRoot } from "./themes";
 import { useInstall, useOfflineReady } from "./useApp";
 import { runBackClose } from "./backStack";
 import { useBackButton } from "./useBackButton";
@@ -101,6 +102,7 @@ function App() {
   const [revealedWinner, setRevealedWinner] = useState<RoundResult["winner"] | null>(null);
   const [message, setMessage] = useState("");
   const [tutorialStep, setTutorialStep] = useState(0);
+  const [themeIndex, setThemeIndex] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
@@ -117,6 +119,15 @@ function App() {
   // Consecutive round wins for each side this match, for commentary.
   const streaks = useRef({ player: 0, opponent: 0 });
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setThemeIndex((current) => (current + 1) % UI_THEMES.length);
+    }, THEME_CYCLE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    applyThemeToRoot(UI_THEMES[themeIndex]);
+  }, [themeIndex]);
   useEffect(() => {
     try { sessionStorage.setItem(screenKey, screen === "results" ? "home" : screen); } catch { /* storage unavailable */ }
   }, [screen]);
@@ -423,8 +434,7 @@ function App() {
   const home = () => <main className="shell home-shell">
     <HudHeader status={offlineReady ? "OFFLINE READY" : "ONLINE"} historyCount={profile.history.length} onHistory={() => setHistoryOpen(true)} onSettings={() => setScreenWithNav("settings")} onLogo={() => playUiTone("powerup", settings.volume, settings.sound)} />
     <section className="hero">
-      <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1>Choose your next evolution</h1>
-        <p className="hero-description">Build your roster. Read the field. Turn the tide of battle.</p>
+      <div className="hero-copy"><div className="eyebrow-wrap"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p></div><h1>Choose your next evolution</h1>
         <div className="hero-actions"><span className="cta-wrap"><button className="cta" onClick={() => setScreenWithNav("play")}>ENTER THE ARENA <ArrowRight size={18} /></button></span>
           <div className="hero-actions-row"><button className="cta-small" onClick={startTutorial}><CircleHelp size={15} /> HOW TO PLAY</button>
             <button className="cta-small" onClick={() => setScreen("splash")}><CirclePlay size={15} /> WATCH INTRO</button></div></div>
@@ -438,15 +448,15 @@ function App() {
     <section className="hub-section"><div className="section-heading"><div><p className="eyebrow">YOUR NEXT MOVE</p><h2>Battle console</h2></div><span className="section-count">01 — 06</span></div>
       <div className="hub-grid">
         <button className="hub-tile hub-primary" onClick={() => setScreenWithNav("play")}><div className="tile-symbol"><Swords /></div><span className="tile-tag">QUICK MATCH</span><b>Play vs AI</b><small>Tactical bot duel</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("online")}><div className="tile-symbol cyan"><AudioLines /></div><span className="tile-tag">MULTIPLAYER</span><b>Online duel</b><small>Private room match</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("collection")}><div className="tile-symbol violet"><Grid2X2 /></div><span className="tile-tag">DATABASE</span><b>Collection</b><small>All 52 character cards</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><div className="tile-symbol gold"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Play Arena</b><small>26-card difficulty run</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => setScreenWithNav("online")}><div className="tile-symbol"><AudioLines /></div><span className="tile-tag">MULTIPLAYER</span><b>Online duel</b><small>Private room match</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => setScreenWithNav("collection")}><div className="tile-symbol"><Grid2X2 /></div><span className="tile-tag">DATABASE</span><b>Collection</b><small>All 52 character cards</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile" onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><div className="tile-symbol"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Play Arena</b><small>26-card difficulty run</small><ArrowRight className="tile-arrow" size={18} /></button>
         <button className="hub-tile reward-tile" onClick={claimDaily}><div className="tile-symbol"><Sparkles /></div><span className="tile-tag">DAILY DROP</span><b>Claim 25 XP</b><small>{profile.lastReward === new Date().toISOString().slice(0, 10) ? "Claimed today" : "Daily bonus boost"}</small><ArrowRight className="tile-arrow" size={18} /></button>
         <button className="hub-tile" onClick={() => setScreenWithNav("settings")}><div className="tile-symbol"><Settings2 /></div><span className="tile-tag">PREFERENCES</span><b>Settings</b><small>Audio, motion &amp; display</small><ArrowRight className="tile-arrow" size={18} /></button>
       </div>
     </section>
-    <section className="continue-bar" aria-label="Continue mission"><div className="mini-emblem"><OmnitrixEmblem /></div><div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "Your next story starts here"}</b></div><button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={14} /></button></section>
-    <footer className="footer"><span>ALIEN ARENA <i>·</i> ORIGINAL FAN-MADE CONCEPT</span><span>BUILD 0.1.0 <i>·</i> LOCAL PROFILE</span></footer>
+    <section className="continue-bar" aria-label="Continue mission"><div className="mini-emblem" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3C10 3 6.5 7.4 6.5 13.4c0 5.4 3.5 11.4 9.5 15.6 6-4.2 9.5-10.2 9.5-15.6C25.5 7.4 22 3 16 3Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.6"/><path d="M10.2 13.5c1.9.3 3.7 1.4 4.3 3.1-2 .4-3.8-.5-4.3-3.1Zm11.6 0c-1.9.3-3.7 1.4-4.3 3.1 2 .4 3.8-.5 4.3-3.1Z" fill="currentColor"/><path d="M16 20.5v4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></div><div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "Your next story starts here"}</b></div><button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={14} /></button></section>
+    <footer className="footer"><span>ALIEN ARENA <i>·</i> ORIGINAL FAN-MADE CONCEPT <i>·</i> BUILD 0.1.0 <i>·</i> LOCAL PROFILE</span></footer>
     {historyOpen && <div className="modal-shade" role="presentation" onClick={() => setHistoryOpen(false)}><section className="modal history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
       <div className="panel-heading"><h3 id="history-title">Match history</h3><span>{profile.history.length} SAVED</span></div>
       <button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus>×</button>
@@ -574,7 +584,7 @@ function App() {
 
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
-  return <div className="app-root">
+  return <div className="app-root" data-theme={UI_THEMES[themeIndex].id}>
     {screen === "splash" && <IntroSplash onFinish={finishIntro} />}
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
