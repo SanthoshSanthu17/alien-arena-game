@@ -16,15 +16,15 @@ export function HudHeader({ status, historyCount, onHistory, onSettings, onLogo 
       <div className="hud-core">
         <svg className="hud-frame" viewBox="0 0 660 140" preserveAspectRatio="none" aria-hidden="true">
           <defs>
-            <linearGradient id="hud-band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1f3438" /><stop offset=".65" stopColor="#112023" /><stop offset="1" stopColor="#0c181a" /></linearGradient>
-            <linearGradient id="hud-lip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9cb2b3" /><stop offset=".3" stopColor="#4a6568" /><stop offset="1" stopColor="#16252a" /></linearGradient>
+            <linearGradient id="hud-band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#34413d" /><stop offset=".65" stopColor="#17201d" /><stop offset="1" stopColor="#0c1210" /></linearGradient>
+            <linearGradient id="hud-lip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a7b8b1" /><stop offset=".3" stopColor="#55655f" /><stop offset="1" stopColor="#1c2522" /></linearGradient>
           </defs>
           <path d="M0 0H660V98H480L458 114H202L180 98H0Z" fill="url(#hud-band)" />
           <path d="M0 98H180L202 114H458L480 98H660V107H484L462 123H198L176 107H0Z" fill="url(#hud-lip)" />
-          <path d="M0 98.5H180L202 114.5H458L480 98.5H660" fill="none" stroke="#d3e3e3" strokeOpacity=".5" />
+          <path d="M0 98.5H180L202 114.5H458L480 98.5H660" fill="none" stroke="#dbe8e2" strokeOpacity=".5" />
           <g fill="none" strokeLinejoin="round">
-            <path d="M190 0L228 46H266M470 0L432 46H394" stroke="#3e6163" strokeWidth="1.8" />
-            <path d="M204 0L236 40H266M456 0L424 40H394" stroke="#223639" strokeWidth="1.3" />
+            <path d="M190 0L228 46H266M470 0L432 46H394" stroke="#5b6e66" strokeWidth="1.8" />
+            <path d="M204 0L236 40H266M456 0L424 40H394" stroke="#28332f" strokeWidth="1.3" />
           </g>
           <g fill="#43ff86">
             <circle cx="201" cy="14" r="2.4" /><circle cx="211" cy="26" r="2.4" /><circle cx="459" cy="14" r="2.4" /><circle cx="449" cy="26" r="2.4" />
