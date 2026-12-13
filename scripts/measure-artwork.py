@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
-"""Regenerates src/data/artworkAspect.ts from public/characters/*.webp.
+"""Regenerates src/data/artworkAspect.ts and the blurred card backdrops (public/characters/blur/*.webp)
+from public/characters/*.webp.
 
 Run from the project root after adding or replacing character art:
     python3 scripts/measure-artwork.py
-Requires Pillow (pip install pillow). Each value is width / height of the image.
+Requires Pillow (pip install pillow). Each aspect value is width / height of the image.
+The backdrops are tiny pre-blurred copies, so the game does not need any live blur effect on the battle screen.
 """
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 
 root = Path(__file__).resolve().parent.parent
 rows = []
+blur_dir = root / "public" / "characters" / "blur"
+blur_dir.mkdir(exist_ok=True)
 for path in sorted((root / "public" / "characters").glob("*.webp")):
     with Image.open(path) as image:
         width, height = image.size
+        small = image.convert("RGBA").resize((128, max(128, round(128 * height / width))), Image.LANCZOS)
+        base = Image.new("RGBA", small.size, (16, 28, 26, 255))
+        base.alpha_composite(small)
+        soft = base.convert("RGB").filter(ImageFilter.GaussianBlur(4))
+        soft = ImageEnhance.Brightness(ImageEnhance.Color(soft).enhance(1.45)).enhance(0.8)
+        soft.save(blur_dir / f"{path.stem}.webp", quality=72, method=6)
     rows.append((path.stem, round(width / height, 3)))
 
 lines = [

@@ -25,3 +25,8 @@ export function getArtworkUrl(card: Card, allConfirmed = allRightsConfirmed()): 
   if (!entry || !(allConfirmed || entry.rightsConfirmed)) return null;
   return `${import.meta.env.BASE_URL}${entry.file}`;
 }
+
+// Tiny pre-blurred copy of the art, used as the card backdrop (no live blur filter needed).
+export function getBackdropUrl(card: Card): string | null {
+  return artworkManifest[card.id] ? `${import.meta.env.BASE_URL}characters/blur/${artworkManifest[card.id].slug}.webp` : null;
+}

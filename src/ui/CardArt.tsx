@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { artworkAspect } from "../data/artworkAspect";
-import { artworkSlug, getArtworkUrl } from "../data/artwork";
+import { artworkSlug, getArtworkUrl, getBackdropUrl } from "../data/artwork";
 import type { Card } from "../data/cards";
 
 export function IconMark({ card, large = false }: { card: Card; large?: boolean }) {
@@ -43,7 +43,7 @@ export function IconMark({ card, large = false }: { card: Card; large?: boolean 
     </svg>
   </div>;
 }
-// Battle-card portrait. The blurred copy of the art fills the whole frame, and the sharp sprite is sized to the frame's
+// Battle-card portrait. A small pre-blurred copy of the art fills the whole frame, and the sharp sprite is sized to the frame's
 // height so every character (tall, wide or tiny) uses the full card height. Very wide sprites may lose a little off the
 // sides (see --max-crop in styles.css) instead of leaving an empty band above them.
 export function FighterArt({ card }: { card: Card }) {
@@ -52,7 +52,7 @@ export function FighterArt({ card }: { card: Card }) {
   const photo = photoFailed ? null : getArtworkUrl(card);
   if (!photo) return <div className="fighter-art"><IconMark card={card} large /></div>;
   const aspect = artworkAspect[artworkSlug(card.name)] ?? measured ?? 0.75;
-  return <div className="fighter-art has-backdrop" style={{ "--art": `url(${photo})`, "--sprite-aspect": aspect } as CSSProperties}>
+  return <div className="fighter-art has-backdrop" style={{ "--backdrop": `url(${getBackdropUrl(card)})`, "--sprite-aspect": aspect } as CSSProperties}>
     <img className="fighter-sprite" src={photo} alt={`${card.name} artwork`} decoding="async" draggable={false}
       onLoad={(event) => setMeasured(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)}
       onError={() => setPhotoFailed(true)} />

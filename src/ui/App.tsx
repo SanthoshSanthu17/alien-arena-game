@@ -30,6 +30,16 @@ const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
 const tutorialCompleteKey = "alien-arena-tutorial-complete";
 
+// The current screen is remembered for this browser session, so a refresh returns to it instead of replaying the intro.
+// A new launch of the app (new session) still starts with the intro.
+const screenKey = "alien-arena-screen";
+const restorableScreens: Screen[] = ["home", "play", "battle", "collection", "online", "settings", "tutorial"];
+function readScreen(): Screen {
+  try {
+    const saved = sessionStorage.getItem(screenKey) as Screen | null;
+    return saved && restorableScreens.includes(saved) ? saved : "splash";
+  } catch { return "splash"; }
+}
 function entryScreen(): Screen {
   return localStorage.getItem(tutorialCompleteKey) ? "home" : "tutorial";
 }
@@ -67,7 +77,8 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
   </section></div>;
 }
 function App() {
-  const [screen, setScreen] = useState<Screen>("splash");
+  const [screen, setScreen] = useState<Screen>(readScreen);
+  const restoreBattle = useRef(screen === "battle");
   const [profile, setProfile] = useState<Profile>(readProfile);
   const [settings, setSettings] = useState<Settings>(readSettings);
   const [game, setGame] = useState<GameState | null>(null);
@@ -104,8 +115,17 @@ function App() {
   const streaks = useRef({ player: 0, opponent: 0 });
 
   useEffect(() => {
+    try { sessionStorage.setItem(screenKey, screen === "results" ? "home" : screen); } catch { /* storage unavailable */ }
+  }, [screen]);
+  useEffect(() => {
     loadGame().then((save) => {
-      setSavedGame(save?.status === "playing" ? save : null);
+      const playable = save?.status === "playing" ? save : null;
+      setSavedGame(playable);
+      // Refreshed in the middle of a match: pick it up where it was saved.
+      if (restoreBattle.current) {
+        restoreBattle.current = false;
+        if (playable) beginGame(playable); else setScreen("home");
+      }
     }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not read the saved match."));
   }, []);
   useEffect(() => {
@@ -254,9 +274,9 @@ function App() {
     if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => { hideTimer.current = null; setRevealed(false); }, ms);
   };
-  const startGame = (continueSaved = false) => {
+  const startGame = (continueSaved = false) => beginGame(continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now()));
+  const beginGame = (next: GameState) => {
     stop();
-    const next = continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now());
     setGame(next);
     setSelectedAbility(false);
     setRevealed(false);
@@ -423,7 +443,7 @@ function App() {
   </main>;
 
   const battle = () => {
-    if (!game) return null;
+    if (!game) return <main className="shell"><p className="eyebrow loading-note">LOADING MATCH…</p></main>;
     const [player, opponent] = game.players;
     const playerCard = revealed && revealedCards ? revealedCards.player : player.deck[0] ? getCard(player.deck[0].cardId) : null;
     // The rival card is never drawn until the round is revealed.
@@ -440,10 +460,11 @@ function App() {
     const odds = hintBought && !revealed ? hintOdds(game, "player") : null;
     const bestOdds = odds ? Math.max(...stats.map((stat) => odds[stat])) : 0;
     const bestStat = odds ? stats.find((stat) => odds[stat] === bestOdds) ?? null : null;
-    const hintNote = odds && waitingForReveal && pendingStat ? `Your odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "See win chances";
+    const hintNote = odds && waitingForReveal && pendingStat ? `Your odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "See your win chance on every stat";
     const abilityState: PowerState = !playerCard || !canAct ? "waiting" : selectedAbility ? "armed" : affordable ? "ready" : "locked";
     const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
-    const abilityNote = abilityState === "armed" ? "Armed for this round" : abilityState === "ready" ? "Tap to arm" : abilityState === "locked" ? "Low energy" : "Not available now";
+    const effectText = playerCard?.ability.effect === "guard" ? `Only ${GUARDED_DAMAGE} damage if you lose` : "+12 to your chosen stat";
+    const abilityNote = abilityState === "armed" ? `Armed · ${effectText}` : abilityState === "locked" ? `Low energy · ${effectText}` : effectText;
     const rule = arena ? "Ability bonuses apply · lower rank wins" : "Higher wins · lower rank wins";
     const tone: StatTone = revealed ? (revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie") : "incoming";
     const rivalTone: StatTone = revealedWinner === "opponent" ? "win" : revealedWinner === "player" ? "lose" : "tie";
