@@ -102,7 +102,6 @@ function App() {
   const [revealedWinner, setRevealedWinner] = useState<RoundResult["winner"] | null>(null);
   const [message, setMessage] = useState("");
   const [tutorialStep, setTutorialStep] = useState(0);
-  const [themeIndex, setThemeIndex] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
@@ -120,14 +119,14 @@ function App() {
   const streaks = useRef({ player: 0, opponent: 0 });
 
   useEffect(() => {
+    let index = 0;
+    applyThemeToRoot(UI_THEMES[0]);
     const timer = window.setInterval(() => {
-      setThemeIndex((current) => (current + 1) % UI_THEMES.length);
+      index = (index + 1) % UI_THEMES.length;
+      applyThemeToRoot(UI_THEMES[index]);
     }, THEME_CYCLE_MS);
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() => {
-    applyThemeToRoot(UI_THEMES[themeIndex]);
-  }, [themeIndex]);
   useEffect(() => {
     try { sessionStorage.setItem(screenKey, screen === "results" ? "home" : screen); } catch { /* storage unavailable */ }
   }, [screen]);
@@ -584,7 +583,7 @@ function App() {
 
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
-  return <div className="app-root" data-theme={UI_THEMES[themeIndex].id}>
+  return <div className="app-root">
     {screen === "splash" && <IntroSplash onFinish={finishIntro} />}
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
