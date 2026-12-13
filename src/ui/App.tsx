@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp,
-  Clapperboard, Crown, Flame, Gamepad2, Grid2X2, Heart, History as HistoryIcon, Layers3, Play,
+  ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp, CirclePlay,
+  Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
   RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
@@ -9,6 +9,7 @@ import { getArtworkUrl } from "../data/artwork";
 import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
 import { IconMark } from "./CardArt";
 import { IntroSplash } from "./IntroSplash";
+import { HudHeader } from "./HudHeader";
 import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
@@ -420,18 +421,14 @@ function App() {
     }
   });
   const home = () => <main className="shell home-shell">
-    <header className="topbar"><button className="brand" onClick={() => setScreenWithNav("home")} aria-label="Alien Arena home"><span className="brand-mark"><OmnitrixEmblem /></span><span>ALIEN<span className="brand-light"> ARENA</span></span></button>
-      <div className="topbar-right"><span className="online-indicator"><i /> {offlineReady ? "OFFLINE READY" : "ONLINE"}</span><button className="icon-button" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon size={19} />{profile.history.length > 0 && <span className="icon-badge" aria-hidden="true">{profile.history.length}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 size={19} /></button></div>
-    </header>
+    <HudHeader status={offlineReady ? "OFFLINE READY" : "ONLINE"} historyCount={profile.history.length} onHistory={() => setHistoryOpen(true)} onSettings={() => setScreenWithNav("settings")} onLogo={() => playUiTone("powerup", settings.volume, settings.sound)} />
     <section className="hero">
       <div className="hero-copy"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p><h1>Choose your next evolution</h1>
         <p className="hero-description">Build your roster. Read the field. Turn the tide of battle.</p>
-        <div className="hero-actions"><button className="button button-primary" onClick={() => setScreenWithNav("play")}><Play size={16} fill="currentColor" /> ENTER THE ARENA <ArrowRight size={17} /></button>
-          <button className="button button-quiet" onClick={startTutorial}><CircleHelp size={17} /> HOW TO PLAY</button>
-          <button className="button button-quiet" onClick={() => setScreen("splash")}><Clapperboard size={17} /> WATCH INTRO</button></div>
+        <div className="hero-actions"><span className="cta-wrap"><button className="cta" onClick={() => setScreenWithNav("play")}>ENTER THE ARENA <ArrowRight size={18} /></button></span>
+          <div className="hero-actions-row"><button className="cta-small" onClick={startTutorial}><CircleHelp size={15} /> HOW TO PLAY</button>
+            <button className="cta-small" onClick={() => setScreen("splash")}><CirclePlay size={15} /> WATCH INTRO</button></div></div>
       </div>
-      <div className="hero-art"><div className="hero-emblem"><OmnitrixEmblem onPowerUp={() => playUiTone("powerup", settings.volume, settings.sound)} /></div></div>
-      <div className="hero-index">SECTOR <b>10</b> <span>·</span> SYSTEM ONLINE</div>
     </section>
     {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
     <section className="profile-strip">
@@ -577,7 +574,7 @@ function App() {
 
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
-  return <div className={`app-root ${screen === "battle" ? "no-scanlines" : ""}`.trim()}>
+  return <div className="app-root">
     {screen === "splash" && <IntroSplash onFinish={finishIntro} />}
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
