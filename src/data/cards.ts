@@ -68,7 +68,7 @@ const profiles: Record<string, Profile> = {
   "Diamondhead": { stats: [8.8, 400, 40, 92, 95, 92], description: "Living crystal who fires diamond shards and shapes blades and shields.", ability: ["Crystal Shield", "guard"] },
   "Heatblast": { stats: [6.0, 85, 78, 78, 72, 75], description: "Living fireball who throws flames and flies on a jet of heat.", ability: ["Fire Burst", "boost"] },
   "Four Arms": { stats: [8.5, 450, 65, 95, 70, 88], description: "Four-armed powerhouse with huge strength and earth-shaking claps.", ability: ["Mighty Smash", "boost"] },
-  "XLR8": { stats: [6.5, 70, 1500, 46, 62, 86], description: "The fastest alien around: a blur on rails with lightning reflexes.", ability: ["Super Speed", "boost"] },
+  "XLR8": { stats: [6.5, 70, 100, 46, 62, 86], description: "The fastest alien around: a blur on rails with lightning reflexes.", ability: ["Super Speed", "boost"] },
   "Ghostfreak": { stats: [6.5, 60, 78, 85, 75, 78], description: "Ghostly shape-shifter who turns intangible and possesses minds.", ability: ["Phase Out", "guard"] },
   "Upgrade": { stats: [5.5, 70, 56, 64, 85, 62], description: "Living technology who merges with machines and makes them better.", ability: ["Tech Armor", "guard"] },
   "Wildmutt": { stats: [6.0, 130, 74, 50, 12, 50], description: "Blind beast who tracks by smell and attacks with wild speed.", ability: ["Wild Pounce", "boost"] },
