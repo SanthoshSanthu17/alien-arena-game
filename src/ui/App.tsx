@@ -9,7 +9,6 @@ import { getArtworkUrl } from "../data/artwork";
 import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
 import { IconMark } from "./CardArt";
 import { HudHeader } from "./HudHeader";
-import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
 import { OnlineDuel } from "./OnlineDuel";
@@ -574,7 +573,7 @@ function App() {
       <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p><div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={difficulty === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
       {mode === "arena" && <p className="setup-note">Arena deals you 26 cards by difficulty. Easy gives you 70% of the best cards, Medium 50%, and Hard only 30%. The computer gets the rest.</p>}
       <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> START MATCH <ArrowRight size={17} /></button>
-    </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><OmnitrixEmblem /></div><span>READY TO DEPLOY</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p><ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul></aside></div>
+    </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><img className="setup-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div><span>READY TO DEPLOY</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p><ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul></aside></div>
   </main>;
 
   const settingsPage = () => <main className="shell subpage fit-page">{pageHeader("Settings", "ACCESSIBILITY · LOCAL PREFERENCES")}
@@ -614,7 +613,7 @@ function App() {
     return <main className={`shell result-shell ${won ? "victory-shell" : ""}`}>
       {won && <div className="victory-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i} style={{ ["--i" as string]: i }} />)}</div>}
       <div className={`result-emblem ${won ? "victory-emblem" : ""}`}>
-        <OmnitrixEmblem />
+        <img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} />
         {won && <span className="victory-trophy" aria-hidden="true"><Trophy size={22} /></span>}
       </div>
       <p className="eyebrow">{won ? `${game?.mode.toUpperCase()} CHAMPION · MATCH COMPLETE` : `MATCH COMPLETE · ${game?.mode.toUpperCase()}`}</p>

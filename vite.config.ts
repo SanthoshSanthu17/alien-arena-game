@@ -19,8 +19,8 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#040807",
-        theme_color: "#040807",
+        background_color: "#000000",
+        theme_color: "#000000",
         lang: "en",
         categories: ["games", "entertainment"],
         icons: [

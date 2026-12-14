@@ -5,7 +5,6 @@ import { getCard } from "../game/rules";
 import { ROOM_CODE_PATTERN } from "../online/protocol";
 import { useOnline } from "../online/useOnline";
 import { BattleCard, DuelStage, type StatTone } from "./BattleCard";
-import { OmnitrixEmblem } from "./OmnitrixEmblem";
 
 export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }: {
   onBack: () => void;
@@ -59,7 +58,7 @@ export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }
       <section className="battle-arena">
         {done
           ? <div className="online-end">
-            <div className={`result-emblem ${view.winner === "you" ? "victory-emblem" : ""}`}><OmnitrixEmblem /></div>
+            <div className={`result-emblem ${view.winner === "you" ? "victory-emblem" : ""}`}><img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div>
             <h2>{view.winner === "you" ? "Victory Achieved" : view.winner === "draw" ? "Stalemate." : "Defeated."}</h2>
             {banner && <p>{banner}</p>}
             {state.notice && <p>{state.notice}</p>}
@@ -84,7 +83,7 @@ export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }
     <header className="page-header"><button className="back-link" onClick={exit}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">PRIVATE ROOM · TWO PLAYER</p><h1>Online duel</h1></header>
     <div className="online-layout">
       <div className="online-art">
-        <div className="setup-core"><OmnitrixEmblem /></div>
+        <div className="online-core-badge"><Users size={24} /></div>
         <div className="online-status-copy">
           <span className="online-badge"><Radio size={12} /> {waiting ? "ROOM ACTIVE" : "OPEN CHANNEL"}</span>
           <small>{waiting ? "Waiting for challenger to connect" : "Encrypted 1v1 private match"}</small>
