@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp,
-  Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
+  ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, ChevronDown, CircleHelp,
+  Crown, Eye, Flame, Gamepad2, Grid2X2, Heart, Layers3, Lock, Play,
   RotateCcw, Settings2, Shield, Sparkles, Swords, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
@@ -19,7 +19,11 @@ import { runBackClose } from "./backStack";
 import { useBackButton } from "./useBackButton";
 import { cards, formatStat, stats, statLabels, validateCatalog, type Card, type Stat } from "../data/cards";
 import {
-  aiWantsAbility, buyHint, canBuyHint, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, playRound,
+  LEVEL_TIERS, getCardUnlockLevel, getDifficultyForLevel, getLevelFromXp, getNewlyUnlockedCards, getTier, getUnlockedCards, getXpProgress, isCardUnlocked,
+  type LevelTier,
+} from "../game/progression";
+import {
+  aiWantsAbility, buyHint, canBuyHint, canUseScan, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, isAbilityEffectUnlocked, playRound, useOmnitrixScan,
   type Difficulty, type GameState, type Mode, type RoundResult,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
@@ -43,8 +47,10 @@ function readScreen(): Screen {
   } catch { return "home"; }
 }
 function readProfile(): Profile {
-  try { return { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(profileKey) ?? "{}") }; }
-  catch { return DEFAULT_PROFILE; }
+  try {
+    const parsed = { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(profileKey) ?? "{}") };
+    return { ...parsed, level: getLevelFromXp(parsed.xp) };
+  } catch { return DEFAULT_PROFILE; }
 }
 function readSettings(): Settings {
   try { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
@@ -85,7 +91,7 @@ function App() {
   const offlineReady = useOfflineReady();
   const [savedGame, setSavedGame] = useState<GameState | null>(null);
   const [mode, setMode] = useState<Mode>("classic");
-  const [difficulty, setDifficulty] = useState<Difficulty>("medium");
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => getDifficultyForLevel(readProfile().level));
   const [filter, setFilter] = useState("");
   const [sortBy, setSortBy] = useState("name");
   const [detailCard, setDetailCard] = useState<Card | null>(null);
@@ -98,6 +104,10 @@ function App() {
   const [message, setMessage] = useState("");
   const [tutorialStep, setTutorialStep] = useState(0);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [roadmapOpen, setRoadmapOpen] = useState(false);
+  const [rankUpTier, setRankUpTier] = useState<LevelTier | null>(null);
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [draftPicks, setDraftPicks] = useState<string[]>([]);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const processedResult = useRef<string | null>(null);
   // The timer that ends the post-round reveal. Only one runs at a time.
@@ -149,7 +159,10 @@ function App() {
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [battlePanel]);
-  useEffect(() => { localStorage.setItem(profileKey, JSON.stringify(profile)); }, [profile]);
+  useEffect(() => {
+    localStorage.setItem(profileKey, JSON.stringify(profile));
+    setDifficulty(getDifficultyForLevel(profile.level));
+  }, [profile]);
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
   useEffect(() => { setEnabled(settings.sound && settings.commentary); setVoiceVolume(settings.volume); }, [settings.sound, settings.commentary, settings.volume]);
   // The match-end line keeps playing on the results screen; every other screen change silences commentary.
@@ -207,15 +220,19 @@ function App() {
       speak(`end-${game.id}`, matchEndLine(outcome), 5);
       const xp = outcome === "draw" ? 15 : outcome === "player" ? 50 : 25;
       setProfile((current) => {
-        const next = {
-          ...current, xp: current.xp + xp, level: Math.floor((current.xp + xp) / 250) + 1,
+        const nextXp = current.xp + xp;
+        const nextLevel = getLevelFromXp(nextXp);
+        if (nextLevel > current.level) setRankUpTier(getTier(nextLevel));
+        return {
+          ...current,
+          xp: nextXp,
+          level: nextLevel,
           wins: current.wins + (outcome === "player" ? 1 : 0),
           losses: current.losses + (outcome === "opponent" ? 1 : 0),
           draws: current.draws + (outcome === "draw" ? 1 : 0),
           streak: outcome === "player" ? current.streak + 1 : 0,
           history: [`${new Date().toLocaleDateString()} · ${outcome === "player" ? "Victory" : outcome === "draw" ? "Draw" : "Defeat"} · ${game.mode}`, ...current.history].slice(0, 12),
         };
-        return next;
       });
       setSavedGame(null);
       clearGame().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not clear the completed match save."));
@@ -302,7 +319,21 @@ function App() {
     if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => { hideTimer.current = null; setRevealed(false); }, ms);
   };
-  const startGame = (continueSaved = false) => beginGame(continueSaved && savedGame ? savedGame : createGame(mode, difficulty, Date.now()));
+  const startGame = (continueSaved = false, pickedCardIds?: string[]) => {
+    if (continueSaved && savedGame) {
+      beginGame(savedGame);
+      return;
+    }
+    const activeTier = getTier(profile.level);
+    if (mode === "arena" && activeTier.masterControlUnlocked && !pickedCardIds) {
+      setDraftPicks([]);
+      setDraftOpen(true);
+      return;
+    }
+    setDraftOpen(false);
+    const chosenDifficulty = mode === "arena" ? activeTier.difficulty : difficulty;
+    beginGame(createGame(mode, chosenDifficulty, Date.now(), { playerLevel: activeTier.level, pickedCardIds: mode === "arena" ? pickedCardIds : undefined }));
+  };
   const beginGame = (next: GameState) => {
     stop();
     setGame(next);
@@ -368,6 +399,21 @@ function App() {
       setMessage(error instanceof Error ? error.message : "Unable to save match.");
     }
   };
+  const activateScan = async () => {
+    if (!game || revealed || game.status !== "playing") return;
+    const next = useOmnitrixScan(game);
+    if (next === game) return;
+    setGame(next);
+    const rival = getCard(next.players[1].deck[0].cardId);
+    setMessage(`Omnitrix Scan: Opponent's card is ${rival.name} (Rank #${rival.rank}).`);
+    playUiTone("powerup", settings.volume, settings.sound);
+    try {
+      await saveGame(next);
+      setSavedGame(next);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to save match.");
+    }
+  };
   const toggleAbility = () => {
     const armed = !selectedAbility;
     setSelectedAbility(armed);
@@ -417,7 +463,12 @@ function App() {
   const claimDaily = () => {
     const today = new Date().toISOString().slice(0, 10);
     if (profile.lastReward === today) { setMessage("Daily reward already claimed. Come back after your next day begins."); return; }
-    setProfile((current) => ({ ...current, xp: current.xp + 25, level: Math.floor((current.xp + 25) / 250) + 1, lastReward: today }));
+    setProfile((current) => {
+      const nextXp = current.xp + 25;
+      const nextLevel = getLevelFromXp(nextXp);
+      if (nextLevel > current.level) setRankUpTier(getTier(nextLevel));
+      return { ...current, xp: nextXp, level: nextLevel, lastReward: today };
+    });
     setMessage("Daily reward claimed: +25 XP. Your progress is saved on this device.");
     playUiTone("reward", settings.volume, settings.sound);
   };
@@ -434,6 +485,9 @@ function App() {
   // Phone back button: close what is open, then step out one level, and only leave the app from the hub.
   useBackButton(() => {
     if (runBackClose()) return true;
+    if (rankUpTier) { setRankUpTier(null); return true; }
+    if (roadmapOpen) { setRoadmapOpen(false); return true; }
+    if (draftOpen) { setDraftOpen(false); return true; }
     if (historyOpen) { setHistoryOpen(false); return true; }
     if (battlePanel) { setBattlePanel(null); return true; }
     switch (screen) {
@@ -453,10 +507,22 @@ function App() {
       </div>
     </section>
     {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
-    <section className="profile-strip">
-      <div className="level-icon"><Crown size={18} /></div><div className="level-copy"><span>LEVEL {profile.level} OPERATIVE</span><div className="xp-track"><i style={{ width: `${profile.xp % 250 / 2.5}%` }} /></div><small>{profile.xp % 250} / 250 XP TO NEXT LEVEL</small></div>
-      <div className="profile-stat"><span>COLLECTION</span><b>52 <small>/ 52</small></b></div><div className="profile-stat"><span>WINS</span><b>{profile.wins.toString().padStart(2, "0")}</b></div><div className="profile-stat streak"><span>WIN STREAK</span><b><Flame size={15} /> {profile.streak}</b></div>
-    </section>
+    {(() => {
+      const tier = getTier(profile.level);
+      const progress = getXpProgress(profile.xp);
+      const unlockedCount = getUnlockedCards(profile.level).length;
+      return <section className="profile-strip" style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
+        <button type="button" className="level-trigger" onClick={() => setRoadmapOpen(true)} title="View 5-level rank roadmap">
+          <div className="level-icon rank-badge"><Crown size={18} /></div>
+          <div className="level-copy">
+            <span>LEVEL {tier.level} · {tier.name.toUpperCase()}</span>
+            <div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div>
+            <small>{progress.isMax ? `MAX RANK · ${profile.xp} XP` : `${progress.current} / ${progress.target} XP TO LEVEL ${tier.level + 1}`}</small>
+          </div>
+        </button>
+        <div className="profile-stat"><span>COLLECTION</span><b>{unlockedCount} <small>/ 52</small></b></div><div className="profile-stat"><span>WINS</span><b>{profile.wins.toString().padStart(2, "0")}</b></div><div className="profile-stat streak"><span>WIN STREAK</span><b><Flame size={15} /> {profile.streak}</b></div>
+      </section>;
+    })()}
     <section className="hub-section"><div className="section-heading"><div><p className="eyebrow">YOUR NEXT MOVE</p><h2>Battle console</h2></div><span className="section-count">01 — 06</span></div>
       <div className="hub-grid">
         <button className="hub-tile hub-primary" onClick={() => setScreenWithNav("play")}><div className="tile-symbol"><Swords /></div><span className="tile-tag">QUICK MATCH</span><b>Play vs AI</b><small>Tactical bot duel</small><ArrowRight className="tile-arrow" size={18} /></button>
@@ -501,8 +567,9 @@ function App() {
     if (!game) return <main className="shell"><p className="eyebrow loading-note">LOADING MATCH…</p></main>;
     const [player, opponent] = game.players;
     const playerCard = revealed && revealedCards ? revealedCards.player : player.deck[0] ? getCard(player.deck[0].cardId) : null;
-    // The rival card is never drawn until the round is revealed.
-    const opponentCard = revealed && revealedCards ? revealedCards.opponent : null;
+    // The rival card is hidden until revealed, unless Omnitrix Scan (Level 4+) is active for this round.
+    const scanActive = !revealed && game.scannedRound === game.round && !!player.deck[0] && !!opponent.deck[0];
+    const opponentCard = revealed && revealedCards ? revealedCards.opponent : scanActive && opponent.deck[0] ? getCard(opponent.deck[0].cardId) : null;
     const isPlayerTurn = game.currentPlayer === "player";
     const roundsPlayed = Math.max(0, game.round - 1);
     const arena = game.mode === "arena";
@@ -516,11 +583,17 @@ function App() {
     const bestOdds = odds ? Math.max(...stats.map((stat) => odds[stat])) : 0;
     const bestStat = odds ? stats.find((stat) => odds[stat] === bestOdds) ?? null : null;
     const hintNote = odds && waitingForReveal && pendingStat ? `Your odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "See your win chance on every stat";
-    const abilityState: PowerState = !playerCard || !canAct ? "waiting" : selectedAbility ? "armed" : affordable ? "ready" : "locked";
-    const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
+    const activeLevel = game.playerLevel ?? profile.level;
     const guard = playerCard?.ability.effect === "guard";
+    const abilityUnlocked = playerCard ? isAbilityEffectUnlocked(playerCard.ability.effect, activeLevel) : false;
+    const abilityState: PowerState = !playerCard ? "waiting" : !abilityUnlocked ? "locked" : !canAct ? "waiting" : selectedAbility ? "armed" : affordable ? "ready" : "locked";
+    const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
     const abilityTitle = guard ? "Damage guard" : "+12 boost";
-    const abilityNote = guard ? `Take only ${GUARDED_DAMAGE} damage instead of 10 if you lose` : "+12 to chosen stat (+12% Height & Weight)";
+    const abilityNote = !abilityUnlocked
+      ? (guard ? "Unlocks at Level 2 (Veteran)" : "Unlocks at Level 3 (Hero)")
+      : guard ? `Take only ${GUARDED_DAMAGE} damage instead of 10 if you lose` : "+12 to chosen stat (+12% Height & Weight)";
+    const tierInfo = getTier(activeLevel);
+    const scanReady = canUseScan(game) && !revealed;
     const rule = arena ? "Ability bonuses apply · lower rank wins" : "Higher wins · lower rank wins";
     const tone: StatTone = revealed ? (revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie") : "incoming";
     const rivalTone: StatTone = revealedWinner === "opponent" ? "win" : revealedWinner === "player" ? "lose" : "tie";
@@ -536,8 +609,19 @@ function App() {
           ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{message}</span></div>
           : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
         {arena && playerCard && !revealed && <PowerBar
-          ability={{ state: abilityState, name: abilityTitle, heading: playerCard.ability.name, badge: abilityState === "armed" ? "ARMED" : undefined, cost: playerCard.ability.cost, note: abilityNote, description: playerCard.ability.description, onUse: toggleAbility }}
+          ability={{ state: abilityState, name: abilityTitle, heading: playerCard.ability.name, badge: abilityState === "armed" ? "ARMED" : undefined, cost: playerCard.ability.cost, note: abilityNote, description: abilityUnlocked ? playerCard.ability.description : `${abilityNote}.`, onUse: toggleAbility }}
           hint={{ state: hintState, name: "Hint", cost: HINT_COST, note: hintNote, description: `Shows your win chance on every stat of this card for this round. It never reveals the opponent's card. Once per round.`, onUse: buyPlayerHint }} />}
+        {arena && tierInfo.scanUnlocked && !revealed && game.status === "playing" && (
+          <button
+            type="button"
+            className={`scan-button ${scanActive ? "is-active" : ""} ${!scanReady && !scanActive ? "is-used" : ""}`}
+            disabled={!scanReady}
+            onClick={activateScan}
+          >
+            <Eye size={15} />
+            <span>{scanActive ? "OMNITRIX SCAN ACTIVE — CPU CARD REVEALED" : game.scanUsed ? "OMNITRIX SCAN USED (1/MATCH)" : "OMNITRIX SCAN · REVEAL CPU CARD (1/MATCH)"}</span>
+          </button>
+        )}
         {waitingForReveal && <button className="button button-primary reveal-button" onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
       </section>
       {battlePanel === "log" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal history-modal log-modal" role="dialog" aria-modal="true" aria-labelledby="combat-log-title" onClick={(event) => event.stopPropagation()}>
@@ -570,24 +654,70 @@ function App() {
 
   const pageHeader = (title: string, subtitle: string) => <header className="page-header"><button className="back-link" onClick={() => setScreenWithNav("home")}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">{subtitle}</p><h1>{title}</h1></header>;
 
-  const collection = () => <main className="shell subpage">{pageHeader("Character archive", "52 SIGNALS · FIELD DATABASE")}
-    <div className="collection-controls"><label className="search-field"><span className="sr-only">Search characters</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search roster..." /></label>
-      <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort cards"><option value="name">Name A–Z</option><option value="rank">Rank</option><option value="power">Power</option></select>
-    </div><div className="collection-meta"><span>SHOWING {filteredCards.length} / 52</span><span>ALL CARDS DISCOVERED</span></div>
-    <div className="collection-grid">{filteredCards.map((card) => <button key={card.id} className="collection-card" onClick={() => setDetailCard(card)}><AlienCard card={card} /><span className="collection-open">VIEW PROFILE <ArrowRight size={13} /></span></button>)}</div>
-    {filteredCards.length === 0 && <div className="empty-state">No cards match those filters.</div>}
-    {detailCard && <CardModal card={detailCard} onClose={() => setDetailCard(null)} />}
-  </main>;
+  const collection = () => {
+    const unlockedCount = getUnlockedCards(profile.level).length;
+    return <main className="shell subpage">{pageHeader("Character archive", "52 SIGNALS · FIELD DATABASE")}
+      <div className="collection-controls"><label className="search-field"><span className="sr-only">Search characters</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search roster..." /></label>
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort cards"><option value="name">Name A–Z</option><option value="rank">Rank</option><option value="power">Power</option></select>
+      </div><div className="collection-meta"><span>SHOWING {filteredCards.length} / 52</span><span>{unlockedCount} / 52 UNLOCKED</span></div>
+      <div className="collection-grid">{filteredCards.map((card) => {
+        const unlocked = isCardUnlocked(card, profile.level);
+        const reqLevel = getCardUnlockLevel(card.rank);
+        const reqTier = getTier(reqLevel);
+        return <button key={card.id} className={`collection-card ${unlocked ? "" : "is-locked"}`} onClick={() => unlocked ? setDetailCard(card) : setMessage(`Reach Level ${reqLevel} (${reqTier.name}) to unlock ${card.name}.`)}>
+          <AlienCard card={card} />
+          {unlocked
+            ? <span className="collection-open">VIEW PROFILE <ArrowRight size={13} /></span>
+            : <span className="collection-open is-lock-tag"><Lock size={12} /> UNLOCKS AT LVL {reqLevel}</span>}
+        </button>;
+      })}</div>
+      {filteredCards.length === 0 && <div className="empty-state">No cards match those filters.</div>}
+      {detailCard && <CardModal card={detailCard} onClose={() => setDetailCard(null)} />}
+    </main>;
+  };
 
-  const playSetup = () => <main className="shell subpage fit-page">{pageHeader("Choose your battle", "OFFLINE SIMULATION")}
-    <div className="setup-layout"><section className="setup-panel"><p className="eyebrow">01 / MODE SELECT</p><h2>Pick your ruleset</h2>
-      <div className="mode-choice"><button className={mode === "classic" ? "choice-active" : ""} onClick={() => setMode("classic")}><div className="choice-icon"><Swords /></div><b>Classic</b><span>Fast stat duels.</span><small>52 CARD DECK · 1 PLAYER VS CPU</small></button>
-        <button className={mode === "arena" ? "choice-active" : ""} onClick={() => setMode("arena")}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy and abilities.</span><small>DEALT 26 CARD DECK · TACTICAL</small></button></div>
-      <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p><div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={difficulty === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
-      {mode === "arena" && <p className="setup-note">Arena deals you 26 cards by difficulty. Easy gives you 70% of the best cards, Medium 50%, and Hard only 30%. The computer gets the rest.</p>}
-      <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> START MATCH <ArrowRight size={17} /></button>
-    </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><img className="setup-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div><span>READY TO DEPLOY</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p><ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul></aside></div>
-  </main>;
+  const playSetup = () => {
+    const activeTier = getTier(profile.level);
+    const perSide = Math.min(26, Math.floor(activeTier.unlockedCards / 2));
+    const classicDiff: Difficulty = difficulty === "extreme" || difficulty === "impossible" ? "hard" : difficulty;
+    return <main className="shell subpage fit-page">{pageHeader("Choose your battle", "OFFLINE SIMULATION")}
+      <div className="setup-layout"><section className="setup-panel"><p className="eyebrow">01 / MODE SELECT</p><h2>Pick your ruleset</h2>
+        <div className="mode-choice"><button className={mode === "classic" ? "choice-active" : ""} onClick={() => { setMode("classic"); if (difficulty === "extreme" || difficulty === "impossible") setDifficulty("hard"); }}><div className="choice-icon"><Swords /></div><b>Classic</b><span>Fast stat duels.</span><small>52 CARD DECK · 1 PLAYER VS CPU</small></button>
+          <button className={mode === "arena" ? "choice-active" : ""} onClick={() => { setMode("arena"); setDifficulty(activeTier.difficulty); }}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy and abilities.</span><small>DEALT {perSide} CARD DECK · TACTICAL</small></button></div>
+        {mode === "classic" ? (
+          <>
+            <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p>
+            <div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={classicDiff === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
+          </>
+        ) : (
+          <>
+            <p className="eyebrow difficulty-label">02 / ARENA RANKED · LEVEL {activeTier.level} ({activeTier.name.toUpperCase()})</p>
+            <div className="difficulty-choice difficulty-five">
+              {LEVEL_TIERS.map((tier) => {
+                const isCurrent = tier.level === activeTier.level;
+                const isCompleted = tier.level < activeTier.level;
+                const isLocked = tier.level > activeTier.level;
+                return <button
+                  key={tier.difficulty}
+                  type="button"
+                  disabled={!isCurrent}
+                  className={`${isCurrent ? "difficulty-active" : ""} ${isCompleted ? "is-completed" : ""} ${isLocked ? "is-locked" : ""}`}
+                  style={{ ["--badge-color" as string]: tier.color }}
+                  onClick={() => setDifficulty(tier.difficulty)}
+                >
+                  <span className="diff-tag">{isCurrent ? `LVL ${tier.level} ACTIVE` : isCompleted ? "CLEARED" : `LOCKED · LVL ${tier.level}`}</span>
+                  <b>{tier.difficultyLabel}</b>
+                  <small>{Math.round(tier.cpuBestShare * 100)}% CPU best · {tier.powerTitle}</small>
+                </button>;
+              })}
+            </div>
+            <p className="setup-note"><strong>{activeTier.name}:</strong> {activeTier.summary}.</p>
+          </>
+        )}
+        <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> {mode === "arena" && activeTier.masterControlUnlocked ? "MASTER CONTROL DRAFT (PICK 3)" : "START MATCH"} <ArrowRight size={17} /></button>
+      </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><img className="setup-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div><span>{mode === "arena" ? `${activeTier.name.toUpperCase()} · ${activeTier.badgeLabel}` : "READY TO DEPLOY"}</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p>{mode === "arena" ? <ul><li>Higher stat value wins; lower rank wins.</li><li>Level {activeTier.level} starts with {activeTier.startingEnergy} energy in Arena.</li><li>{activeTier.guardUnlocked ? "Damage Guard (-5) active." : "Guard unlocks at Level 2."} {activeTier.boostUnlocked ? "+12 Boost active." : "Boost unlocks at Level 3."}</li><li>{activeTier.scanUnlocked ? "Omnitrix Scan (1/match) active." : "Omnitrix Scan unlocks at Level 4."}</li></ul> : <ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul>}</aside></div>
+    </main>;
+  };
 
   const settingsPage = () => <main className="shell subpage fit-page">{pageHeader("Settings", "ACCESSIBILITY · LOCAL PREFERENCES")}
     <div className="settings-panel">
@@ -622,8 +752,9 @@ function App() {
     const draw = game?.winner === "draw";
     const elapsed = game ? Math.max(0, Math.floor((Date.now() - game.startedAt) / 1000)) : 0;
     const duration = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
-    const xpProgress = (profile.xp % 250) / 2.5;
-    return <main className={`shell result-shell ${won ? "victory-shell" : ""}`}>
+    const tier = getTier(profile.level);
+    const progress = getXpProgress(profile.xp);
+    return <main className={`shell result-shell ${won ? "victory-shell" : ""}`} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
       {won && <div className="victory-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i} style={{ ["--i" as string]: i }} />)}</div>}
       <div className={`result-emblem ${won ? "victory-emblem" : ""}`}>
         <img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} />
@@ -634,7 +765,7 @@ function App() {
       <p className="result-subtitle">{won ? "Total tactical dominance. The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
       {won && <div className="victory-banner">
         <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> +50 XP REWARD</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} WIN STREAK</span></div>
-        <div className="victory-xp"><div className="victory-xp-meta"><span>LEVEL {profile.level} OPERATIVE</span><small>{profile.xp % 250} / 250 XP</small></div><div className="xp-track"><i style={{ width: `${xpProgress}%` }} /></div></div>
+        <div className="victory-xp"><div className="victory-xp-meta"><span>LEVEL {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? `MAX RANK · ${profile.xp} XP` : `${progress.current} / ${progress.target} XP`}</small></div><div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div></div>
       </div>}
       <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>DURATION</span><b>{duration}</b></div><div><span>CARDS HELD</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP EARNED</span><b>+{won ? 50 : draw ? 15 : 25}</b></div><div><span>WIN STREAK</span><b>{profile.streak}</b></div></div>
       <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>RETURN TO HUB <ArrowRight size={15} /></button></div>
@@ -653,6 +784,78 @@ function App() {
     {screen === "online" && onlinePage()}
     {screen === "tutorial" && tutorial()}
     {screen === "results" && results()}
+    {roadmapOpen && <div className="modal-shade" role="presentation" onClick={() => setRoadmapOpen(false)}>
+      <section className="modal history-modal roadmap-modal" role="dialog" aria-modal="true" aria-labelledby="roadmap-title" onClick={(event) => event.stopPropagation()}>
+        <div className="panel-heading">
+          <div className="history-title-group"><span className="history-title-icon"><Crown size={15} /></span><div><h3 id="roadmap-title">Operative Rank Roadmap</h3><small>CURRENT XP: {profile.xp} · LEVEL {profile.level}</small></div></div>
+          <button className="icon-button modal-close" onClick={() => setRoadmapOpen(false)} aria-label="Close roadmap" autoFocus><X size={16} /></button>
+        </div>
+        <div className="roadmap-list">
+          {LEVEL_TIERS.map((tier) => {
+            const reached = profile.level >= tier.level;
+            const current = profile.level === tier.level;
+            return <div key={tier.level} className={`roadmap-tier ${current ? "is-current" : reached ? "is-reached" : "is-locked"}`} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
+              <div className="roadmap-badge"><Crown size={15} /><span>L{tier.level}</span></div>
+              <div className="roadmap-copy">
+                <div className="roadmap-head"><b>{tier.name}</b><small>{tier.minXp}+ XP · {tier.badgeLabel}</small></div>
+                <p>{tier.summary}</p>
+              </div>
+              <span className="roadmap-status">{current ? "ACTIVE" : reached ? "UNLOCKED" : "LOCKED"}</span>
+            </div>;
+          })}
+        </div>
+      </section>
+    </div>}
+
+    {rankUpTier && <div className="modal-shade" role="presentation" onClick={() => setRankUpTier(null)}>
+      <section className="modal history-modal rankup-modal" role="dialog" aria-modal="true" aria-labelledby="rankup-title" style={{ ["--badge-color" as string]: rankUpTier.color, ["--badge-glow" as string]: rankUpTier.glow }} onClick={(event) => event.stopPropagation()}>
+        <div className="rankup-badge"><Crown size={28} /></div>
+        <p className="eyebrow">RANK UP · {rankUpTier.badgeLabel}</p>
+        <h2 id="rankup-title">Level {rankUpTier.level}: {rankUpTier.name}</h2>
+        <p className="rankup-power">{rankUpTier.powerTitle} &amp; {rankUpTier.difficultyLabel} Mode Unlocked!</p>
+        {getNewlyUnlockedCards(rankUpTier.level).length > 0 && <div className="rankup-cards">
+          {getNewlyUnlockedCards(rankUpTier.level).map((card) => (
+            <div key={card.id} className="rankup-card">
+              <IconMark card={card} />
+              <b>{card.name}</b>
+              <small>#{String(card.rank).padStart(2, "0")}</small>
+            </div>
+          ))}
+        </div>}
+        <button type="button" className="button button-primary" onClick={() => setRankUpTier(null)} autoFocus>CONTINUE</button>
+      </section>
+    </div>}
+
+    {draftOpen && <div className="modal-shade" role="presentation" onClick={() => setDraftOpen(false)}>
+      <section className="modal history-modal draft-modal" role="dialog" aria-modal="true" aria-labelledby="draft-title" onClick={(event) => event.stopPropagation()}>
+        <div className="panel-heading">
+          <div className="history-title-group"><span className="history-title-icon"><Sparkles size={15} /></span><div><h3 id="draft-title">Master Control Draft</h3><small>PICK {draftPicks.length} / 3 CARDS FOR YOUR DECK</small></div></div>
+          <button className="icon-button modal-close" onClick={() => setDraftOpen(false)} aria-label="Close draft"><X size={16} /></button>
+        </div>
+        <p className="draft-note">Choose any 3 characters from all 52 to guarantee in your starting hand. The CPU gets 90% of the best remaining 49 cards.</p>
+        <div className="draft-grid">
+          {[...cards].sort((a, b) => a.rank - b.rank).map((card) => {
+            const picked = draftPicks.includes(card.id);
+            return <button
+              key={card.id}
+              type="button"
+              className={`draft-card ${picked ? "is-picked" : ""}`}
+              onClick={() => setDraftPicks((prev) => prev.includes(card.id) ? prev.filter((id) => id !== card.id) : prev.length < 3 ? [...prev, card.id] : prev)}
+            >
+              <IconMark card={card} />
+              <b>{card.name}</b>
+              <small>#{String(card.rank).padStart(2, "0")}</small>
+              {picked && <span className="draft-check"><Check size={12} /></span>}
+            </button>;
+          })}
+        </div>
+        <div className="draft-actions">
+          <button type="button" className="button button-secondary" onClick={() => setDraftPicks([...cards].sort((a, b) => a.rank - b.rank).slice(0, 3).map((c) => c.id))}>TOP 3</button>
+          <button type="button" className="button button-primary" disabled={draftPicks.length !== 3} onClick={() => startGame(false, draftPicks)}>DEPLOY WITH {draftPicks.length}/3</button>
+        </div>
+      </section>
+    </div>}
+
     {catalogErrors.length > 0 && <div className="catalog-warning" role="alert">Catalog validation failed: {catalogErrors[0]}</div>}
   </div>;
 }
