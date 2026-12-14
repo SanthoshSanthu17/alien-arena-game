@@ -520,7 +520,7 @@ function App() {
     const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
     const guard = playerCard?.ability.effect === "guard";
     const abilityTitle = guard ? "Damage guard" : "+12 boost";
-    const abilityNote = guard ? `Take only ${GUARDED_DAMAGE} damage instead of 10 if you lose` : "+12 to your chosen stat (+12% on Height and Weight)";
+    const abilityNote = guard ? `Take only ${GUARDED_DAMAGE} damage instead of 10 if you lose` : "+12 to chosen stat (+12% Height & Weight)";
     const rule = arena ? "Ability bonuses apply · lower rank wins" : "Higher wins · lower rank wins";
     const tone: StatTone = revealed ? (revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie") : "incoming";
     const rivalTone: StatTone = revealedWinner === "opponent" ? "win" : revealedWinner === "player" ? "lose" : "tie";
@@ -541,9 +541,22 @@ function App() {
         {waitingForReveal && <button className="button button-primary reveal-button" onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
       </section>
       {battlePanel === "log" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal history-modal log-modal" role="dialog" aria-modal="true" aria-labelledby="combat-log-title" onClick={(event) => event.stopPropagation()}>
-        <div className="panel-heading"><h3 id="combat-log-title">Combat log</h3><span>{game.log.length} {game.log.length === 1 ? "ENTRY" : "ENTRIES"}</span></div>
-        <button className="icon-button modal-close" onClick={() => setBattlePanel(null)} aria-label="Close combat log" autoFocus>×</button>
-        {game.log.map((line, index) => <p key={`${index}-${line}`}>{line}</p>)}
+        <div className="panel-heading">
+          <div className="history-title-group"><span className="history-title-icon"><BookOpen size={15} /></span><div><h3 id="combat-log-title">Combat Log</h3><small>{game.log.length} {game.log.length === 1 ? "ENTRY" : "ENTRIES"}</small></div></div>
+          <button className="icon-button modal-close" onClick={() => setBattlePanel(null)} aria-label="Close combat log" autoFocus><X size={16} /></button>
+        </div>
+        <div className="log-list">
+          {game.log.map((line, index) => {
+            const roundMatch = /^Round\s+(\d+):\s*(.*)$/i.exec(line);
+            const tag = roundMatch ? `R${roundMatch[1].padStart(2, "0")}` : "INIT";
+            const body = roundMatch ? roundMatch[2] : line;
+            const tone = /you win/i.test(line) ? "is-win" : /(cpu wins|opponent wins|you lose)/i.test(line) ? "is-loss" : /tie/i.test(line) ? "is-draw" : "";
+            return <div className={`log-entry ${tone}`} key={`${index}-${line}`}>
+              <span className="log-badge">{tag}</span>
+              <p>{body}</p>
+            </div>;
+          })}
+        </div>
       </section></div>}
       {battlePanel === "leave" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-copy" onClick={(event) => event.stopPropagation()}>
         <h3 id="leave-title">Leave this match?</h3>

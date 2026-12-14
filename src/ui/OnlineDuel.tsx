@@ -83,10 +83,9 @@ export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }
     <header className="page-header"><button className="back-link" onClick={exit}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">PRIVATE ROOM · TWO PLAYER</p><h1>Online duel</h1></header>
     <div className="online-layout">
       <div className="online-art">
-        <div className="online-core-badge"><Users size={24} /></div>
         <div className="online-status-copy">
-          <span className="online-badge"><Radio size={12} /> {waiting ? "ROOM ACTIVE" : "OPEN CHANNEL"}</span>
-          <small>{waiting ? "Waiting for challenger to connect" : "Encrypted 1v1 private match"}</small>
+          <span className="online-badge"><span className="online-dot" aria-hidden="true" /><Radio size={13} /> {waiting ? "ROOM ACTIVE" : "OPEN CHANNEL"}</span>
+          <p className="online-channel-sub">{waiting ? "Waiting for challenger to connect" : "Encrypted 1v1 private match"}</p>
         </div>
       </div>
       <section className="online-panel">
