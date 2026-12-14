@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp, CirclePlay,
+  ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp,
   Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
   RotateCcw, Settings2, Shield, Sparkles, Swords, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
@@ -8,7 +8,6 @@ import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
 import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
 import { IconMark } from "./CardArt";
-import { IntroSplash } from "./IntroSplash";
 import { HudHeader } from "./HudHeader";
 import { OmnitrixEmblem } from "./OmnitrixEmblem";
 import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
@@ -26,7 +25,7 @@ import {
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
 
-type Screen = "splash" | "home" | "play" | "battle" | "collection" | "online" | "settings" | "results" | "tutorial";
+type Screen = "home" | "play" | "battle" | "collection" | "online" | "settings" | "results" | "tutorial";
 type Profile = { xp: number; level: number; wins: number; losses: number; draws: number; streak: number; lastReward: string; history: string[] };
 type Settings = { reducedMotion: boolean; sound: boolean; commentary: boolean; volume: number; roundPause: number };
 const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0, streak: 0, lastReward: "", history: [] };
@@ -41,11 +40,8 @@ const restorableScreens: Screen[] = ["home", "play", "battle", "collection", "on
 function readScreen(): Screen {
   try {
     const saved = sessionStorage.getItem(screenKey) as Screen | null;
-    return saved && restorableScreens.includes(saved) ? saved : "splash";
-  } catch { return "splash"; }
-}
-function entryScreen(): Screen {
-  return localStorage.getItem(tutorialCompleteKey) ? "home" : "tutorial";
+    return saved && restorableScreens.includes(saved) ? saved : "home";
+  } catch { return "home"; }
 }
 function readProfile(): Profile {
   try { return { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(profileKey) ?? "{}") }; }
@@ -107,6 +103,7 @@ function App() {
   const processedResult = useRef<string | null>(null);
   // The timer that ends the post-round reveal. Only one runs at a time.
   const hideTimer = useRef<number | null>(null);
+  const victoryAudio = useRef<HTMLAudioElement | null>(null);
   // Commentary only speaks on the battle screen and never while the leave dialog is open (timers can still fire behind it).
   const canSpeak = useRef(false);
   canSpeak.current = screen === "battle" && battlePanel !== "leave";
@@ -157,7 +154,13 @@ function App() {
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
   useEffect(() => { setEnabled(settings.sound && settings.commentary); setVoiceVolume(settings.volume); }, [settings.sound, settings.commentary, settings.volume]);
   // The match-end line keeps playing on the results screen; every other screen change silences commentary.
-  useEffect(() => { if (screen !== "battle" && screen !== "results") stop(); }, [screen]);
+  useEffect(() => {
+    if (screen !== "battle" && screen !== "results") stop();
+    if (screen !== "results" && victoryAudio.current) {
+      victoryAudio.current.pause();
+      victoryAudio.current.currentTime = 0;
+    }
+  }, [screen]);
   useEffect(() => { if (battlePanel === "leave") stop(); }, [battlePanel]);
   // Round intro: spoken once the previous result has been shown (revealed goes false), so it never fights the result line.
   // The round number is game.round, the same value the round header shows once the reveal is over.
@@ -188,7 +191,20 @@ function App() {
     if (game?.status === "finished" && processedResult.current !== game.id) {
       processedResult.current = game.id;
       const outcome = game.winner ?? "draw";
-      playUiTone(outcome === "player" ? "victory" : outcome === "draw" ? "tie" : "defeat", settings.volume, settings.sound);
+      if (outcome === "player") {
+        if (settings.sound && settings.volume > 0) {
+          if (victoryAudio.current) {
+            victoryAudio.current.pause();
+            victoryAudio.current.currentTime = 0;
+          }
+          const audio = new Audio(`${import.meta.env.BASE_URL}media/victory-theme.mp3`);
+          audio.volume = Math.min(1, Math.max(0, settings.volume / 100));
+          victoryAudio.current = audio;
+          audio.play().catch(() => {});
+        }
+      } else {
+        playUiTone(outcome === "draw" ? "tie" : "defeat", settings.volume, settings.sound);
+      }
       speak(`end-${game.id}`, matchEndLine(outcome), 5);
       const xp = outcome === "draw" ? 15 : outcome === "player" ? 50 : 25;
       setProfile((current) => {
@@ -399,7 +415,6 @@ function App() {
     localStorage.setItem(tutorialCompleteKey, "true");
     setScreenWithNav("home");
   };
-  const finishIntro = useCallback(() => setScreen(entryScreen()), []);
   const claimDaily = () => {
     const today = new Date().toISOString().slice(0, 10);
     if (profile.lastReward === today) { setMessage("Daily reward already claimed. Come back after your next day begins."); return; }
@@ -423,7 +438,6 @@ function App() {
     if (historyOpen) { setHistoryOpen(false); return true; }
     if (battlePanel) { setBattlePanel(null); return true; }
     switch (screen) {
-      case "splash": finishIntro(); return true;
       case "battle": if (game) setBattlePanel("leave"); else setScreenWithNav("home"); return true;
       case "tutorial": finishTutorial(); return true;
       case "home": return false;
@@ -436,7 +450,7 @@ function App() {
       <div className="hero-copy"><div className="eyebrow-wrap"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p></div><h1>Choose your next evolution</h1>
         <div className="hero-actions"><span className="cta-wrap"><button className="cta" onClick={() => setScreenWithNav("play")}>ENTER THE ARENA <ArrowRight size={18} /></button></span>
           <div className="hero-actions-row"><button className="cta-small" onClick={startTutorial}><CircleHelp size={15} /> HOW TO PLAY</button>
-            <button className="cta-small" onClick={() => setScreen("splash")}><CirclePlay size={15} /> WATCH INTRO</button></div></div>
+</div></div>
       </div>
     </section>
     {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
@@ -577,7 +591,7 @@ function App() {
     </div><p className="version-note">ALIEN ARENA · BUILD 0.1.0 · This independent fan concept is not affiliated with any rights holder.</p>
   </main>;
 
-  const onlinePage = () => <OnlineDuel onBack={() => setScreenWithNav("home")} roundPause={settings.roundPause} />;
+  const onlinePage = () => <OnlineDuel onBack={() => setScreenWithNav("home")} roundPause={settings.roundPause} sound={settings.sound} volume={settings.volume} />;
 
   const tutorial = () => {
     const steps = [
@@ -619,7 +633,6 @@ function App() {
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
   return <div className="app-root">
-    {screen === "splash" && <IntroSplash onFinish={finishIntro} />}
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
     {screen === "battle" && battle()}
