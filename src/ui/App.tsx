@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, ChevronDown, CircleHelp, CirclePlay,
   Crown, Flame, Gamepad2, Grid2X2, Heart, Layers3, Play,
-  RotateCcw, Settings2, Shield, Sparkles, Swords, Volume2, VolumeX,
+  RotateCcw, Settings2, Shield, Sparkles, Swords, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
 import { getArtworkUrl } from "../data/artwork";
@@ -457,9 +457,30 @@ function App() {
     <section className="continue-bar" aria-label="Continue mission"><div className="mini-emblem" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3C10 3 6.5 7.4 6.5 13.4c0 5.4 3.5 11.4 9.5 15.6 6-4.2 9.5-10.2 9.5-15.6C25.5 7.4 22 3 16 3Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.6"/><path d="M10.2 13.5c1.9.3 3.7 1.4 4.3 3.1-2 .4-3.8-.5-4.3-3.1Zm11.6 0c-1.9.3-3.7 1.4-4.3 3.1 2 .4 3.8-.5 4.3-3.1Z" fill="currentColor"/><path d="M16 20.5v4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></div><div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "Your next story starts here"}</b></div><button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={14} /></button></section>
     <footer className="footer"><span>ALIEN ARENA <i>·</i> ORIGINAL FAN-MADE CONCEPT <i>·</i> BUILD 0.1.0 <i>·</i> LOCAL PROFILE</span></footer>
     {historyOpen && <div className="modal-shade" role="presentation" onClick={() => setHistoryOpen(false)}><section className="modal history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
-      <div className="panel-heading"><h3 id="history-title">Match history</h3><span>{profile.history.length} SAVED</span></div>
-      <button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus>×</button>
-      {profile.history.length ? profile.history.map((entry, index) => <div className="history-row" key={`${entry}-${index}`}><span className={`history-mark ${entry.includes("Victory") ? "won" : ""}`}>{entry.includes("Victory") ? "W" : entry.includes("Defeat") ? "L" : "D"}</span><span>{entry}</span><ArrowRight size={15} /></div>) : <div className="empty-note">No matches yet. Your first battle is waiting.</div>}
+      <div className="panel-heading">
+        <div className="history-title-group"><span className="history-title-icon"><Trophy size={15} /></span><div><h3 id="history-title">Match History</h3><small>{profile.history.length} {profile.history.length === 1 ? "MATCH" : "MATCHES"} LOGGED</small></div></div>
+        <button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus><X size={16} /></button>
+      </div>
+      <div className="history-summary">
+        <div><span>WINS</span><b className="won">{profile.wins}</b></div>
+        <div><span>LOSSES</span><b className="lost">{profile.losses}</b></div>
+        <div><span>WIN RATE</span><b>{profile.wins + profile.losses + profile.draws > 0 ? `${Math.round((profile.wins / (profile.wins + profile.losses + profile.draws)) * 100)}%` : "0%"}</b></div>
+      </div>
+      <div className="history-list">
+        {profile.history.length ? profile.history.map((entry, index) => {
+          const parts = entry.split("·").map((part) => part.trim());
+          const date = parts[0] ?? "";
+          const outcome = parts[1] ?? entry;
+          const matchMode = (parts[2] ?? "").toUpperCase();
+          const isWin = outcome.includes("Victory");
+          const isLoss = outcome.includes("Defeat");
+          return <div className={`history-row ${isWin ? "is-win" : isLoss ? "is-loss" : "is-draw"}`} key={`${entry}-${index}`}>
+            <span className={`history-mark ${isWin ? "won" : isLoss ? "lost" : "draw"}`}>{isWin ? "W" : isLoss ? "L" : "D"}</span>
+            <div className="history-info"><b>{outcome.toUpperCase()}</b><small>{date}</small></div>
+            {matchMode && <span className="history-mode">{matchMode}</span>}
+          </div>;
+        }) : <div className="empty-note">No matches yet. Your first battle is waiting.</div>}
+      </div>
     </section></div>}
   </main>;
 
@@ -575,10 +596,24 @@ function App() {
     const draw = game?.winner === "draw";
     const elapsed = game ? Math.max(0, Math.floor((Date.now() - game.startedAt) / 1000)) : 0;
     const duration = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
-    return <main className="shell result-shell"><div className="result-emblem"><OmnitrixEmblem /></div><p className="eyebrow">MATCH COMPLETE · {game?.mode.toUpperCase()}</p><h1>{won ? "Victory." : draw ? "Stalemate." : "Defeated."}</h1><p className="result-subtitle">{won ? "The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
+    const xpProgress = (profile.xp % 250) / 2.5;
+    return <main className={`shell result-shell ${won ? "victory-shell" : ""}`}>
+      {won && <div className="victory-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i} style={{ ["--i" as string]: i }} />)}</div>}
+      <div className={`result-emblem ${won ? "victory-emblem" : ""}`}>
+        <OmnitrixEmblem />
+        {won && <span className="victory-trophy" aria-hidden="true"><Trophy size={22} /></span>}
+      </div>
+      <p className="eyebrow">{won ? `${game?.mode.toUpperCase()} CHAMPION · MATCH COMPLETE` : `MATCH COMPLETE · ${game?.mode.toUpperCase()}`}</p>
+      <h1>{won ? "Victory Achieved" : draw ? "Stalemate." : "Defeated."}</h1>
+      <p className="result-subtitle">{won ? "Total tactical dominance. The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
+      {won && <div className="victory-banner">
+        <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> +50 XP REWARD</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} WIN STREAK</span></div>
+        <div className="victory-xp"><div className="victory-xp-meta"><span>LEVEL {profile.level} OPERATIVE</span><small>{profile.xp % 250} / 250 XP</small></div><div className="xp-track"><i style={{ width: `${xpProgress}%` }} /></div></div>
+      </div>}
       <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>DURATION</span><b>{duration}</b></div><div><span>CARDS HELD</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP EARNED</span><b>+{won ? 50 : draw ? 15 : 25}</b></div><div><span>WIN STREAK</span><b>{profile.streak}</b></div></div>
       <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>RETURN TO HUB <ArrowRight size={15} /></button></div>
-      <details className="result-details"><summary>Match details <ChevronDown size={14} /></summary>{game?.log.slice(0, 12).map((line, index) => <p key={index}>{line}</p>)}</details></main>;
+      <details className="result-details"><summary>Match details <ChevronDown size={14} /></summary>{game?.log.slice(0, 12).map((line, index) => <p key={index}>{line}</p>)}</details>
+    </main>;
   };
 
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
