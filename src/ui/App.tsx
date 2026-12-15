@@ -46,6 +46,11 @@ function readScreen(): Screen {
     return saved && restorableScreens.includes(saved) ? saved : "home";
   } catch { return "home"; }
 }
+// XP for a finished match. Only Arena (ranked) matches earn XP; Classic is for practice and never levels you up.
+function matchXp(outcome: "player" | "opponent" | "draw", mode: string): number {
+  if (mode !== "arena") return 0;
+  return outcome === "player" ? 50 : outcome === "draw" ? 20 : 10;
+}
 function readProfile(): Profile {
   try {
     const parsed = { ...DEFAULT_PROFILE, ...JSON.parse(localStorage.getItem(profileKey) ?? "{}") };
@@ -218,7 +223,7 @@ function App() {
         playUiTone(outcome === "draw" ? "tie" : "defeat", settings.volume, settings.sound);
       }
       speak(`end-${game.id}`, matchEndLine(outcome), 5);
-      const xp = outcome === "draw" ? 15 : outcome === "player" ? 50 : 25;
+      const xp = matchXp(outcome, game.mode);
       setProfile((current) => {
         const nextXp = current.xp + xp;
         const nextLevel = getLevelFromXp(nextXp);
@@ -764,10 +769,10 @@ function App() {
       <h1>{won ? "Victory Achieved" : draw ? "Stalemate." : "Defeated."}</h1>
       <p className="result-subtitle">{won ? "Total tactical dominance. The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
       {won && <div className="victory-banner">
-        <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> +50 XP REWARD</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} WIN STREAK</span></div>
+        <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> {game && game.mode === "arena" ? "+50 XP REWARD" : "PRACTICE · NO XP"}</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} WIN STREAK</span></div>
         <div className="victory-xp"><div className="victory-xp-meta"><span>LEVEL {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? `MAX RANK · ${profile.xp} XP` : `${progress.current} / ${progress.target} XP`}</small></div><div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div></div>
       </div>}
-      <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>DURATION</span><b>{duration}</b></div><div><span>CARDS HELD</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP EARNED</span><b>+{won ? 50 : draw ? 15 : 25}</b></div><div><span>WIN STREAK</span><b>{profile.streak}</b></div></div>
+      <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>DURATION</span><b>{duration}</b></div><div><span>CARDS HELD</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP EARNED</span><b>+{game ? matchXp(won ? "player" : draw ? "draw" : "opponent", game.mode) : 0}</b></div><div><span>WIN STREAK</span><b>{profile.streak}</b></div></div>
       <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>RETURN TO HUB <ArrowRight size={15} /></button></div>
       <details className="result-details"><summary>Match details <ChevronDown size={14} /></summary>{game?.log.slice(0, 12).map((line, index) => <p key={index}>{line}</p>)}</details>
     </main>;
@@ -860,4 +865,4 @@ function App() {
   </div>;
 }
 
-export default App;
+export default App;

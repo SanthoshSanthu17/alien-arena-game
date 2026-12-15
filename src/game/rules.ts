@@ -82,13 +82,8 @@ function levelFromDifficulty(difficulty: Difficulty): PlayerLevel {
   }
 }
 
-const CPU_BEST_SHARE: Record<Difficulty, number> = {
-  easy: 0.2,
-  medium: 0.4,
-  hard: 0.6,
-  extreme: 0.8,
-  impossible: 0.9,
-};
+// The CPU's share of the best cards comes from the level table in progression.ts (single source of truth).
+const cpuBestShare = (difficulty: Difficulty) => getTier(levelFromDifficulty(difficulty)).cpuBestShare;
 
 function dealArena(
   pool: Card[],
@@ -106,7 +101,7 @@ function dealArena(
   const [best, seedA] = shuffled(remainingPool.slice(0, halfIdx).map((c) => c.id), seed);
   const [rest, seedB] = shuffled(remainingPool.slice(halfIdx).map((c) => c.id), seedA);
 
-  const cpuBestCount = Math.min(best.length, Math.round(best.length * CPU_BEST_SHARE[difficulty]));
+  const cpuBestCount = Math.min(best.length, Math.round(best.length * cpuBestShare(difficulty)));
   const cpuRestNeeded = Math.max(0, perSide - cpuBestCount);
   const p2Raw = [...best.slice(0, cpuBestCount), ...rest.slice(0, cpuRestNeeded)];
   const p2Set = new Set(p2Raw);
@@ -342,7 +337,7 @@ export function playRound(
     : `${(winner === "player" ? player : opponent).name === "You" ? "You win" : `${(winner === "player" ? player : opponent).name} wins`}${state.mode === "arena" ? `, ${damage} damage dealt` : ""}`;
   state.log.unshift(`Round ${state.round - 1}: ${chooser.name} chose ${statLabels[stat]}${stat === "rank" ? " (lower wins)" : ""}. ${player.name}: ${describe(playerCard, pBase, pValue, pNotes)} vs ${opponent.name}: ${describe(opponentCard, oBase, oValue, oNotes)}. ${outcome}.`);
   state.log = state.log.slice(0, 30);
-  state.currentPlayer = winner === "opponent" ? "opponent" : "player";
+  state.currentPlayer = winner === "tie" ? original.currentPlayer : winner;
   const result: RoundResult = { state, winner, playerValue: pValue, opponentValue: oValue, damage, message };
   return applyEndConditions(result);
 }
@@ -405,4 +400,4 @@ export function chooseAiTurn(original: GameState): { state: GameState; stat: Sta
   const value = (stat: Stat) => stat === "rank" ? 53 - card.rank : stat === "height" || stat === "weight" ? sizeScore(stat, card[stat]) : card[stat];
   const stat = tied.reduce((top, next) => value(next) > value(top) ? next : top);
   return { state, stat, hinted: true };
-}
+}
