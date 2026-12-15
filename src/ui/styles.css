@@ -353,7 +353,7 @@ button:not(:disabled) { cursor: pointer; }
 .fighter-art { --keep-width: .78; position: relative; flex: none; height: clamp(230px, 38dvh, 400px); overflow: hidden; border-radius: 10px; container-type: size; isolation: isolate; box-shadow: inset 0 0 0 1px rgba(var(--tint, 120, 190, 140), .24); background: linear-gradient(180deg, rgba(var(--tint, 120, 190, 140), .12) 0%, #101c18 48%, #0a110f 100%); }
 .fighter-art.has-aura::before { content: none; }
 .fighter-art::after { content: none; }
-.fighter-sprite { position: absolute; z-index: 2; bottom: 1.5cqh; left: 50%; transform: translateX(-50%); width: auto; max-width: none; height: 97%; height: min(97cqh, calc(100cqw / (var(--sprite-aspect) * var(--keep-width)))); aspect-ratio: var(--sprite-aspect); user-select: none; pointer-events: none; }
+.fighter-sprite { position: absolute; z-index: 2; bottom: 1.5cqh; left: 50%; transform: translateX(-50%); width: auto; max-width: none; height: 97%; height: min(97cqh, calc(100cqw / (var(--sprite-aspect) * var(--keep-width)))); aspect-ratio: var(--sprite-aspect); object-fit: contain; user-select: none; pointer-events: none; }
 .fighter-art .artwork { position: absolute; inset: 0; margin: 0; }
 .bc-head { flex: none; text-align: center; }
 .bc-rank { display: block; color: var(--lime); font-family: var(--font-display); font-size: 12px; font-weight: 700; letter-spacing: .14em; }
@@ -1237,12 +1237,22 @@ button:not(:disabled) { cursor: pointer; }
 .rankup-card {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
+  text-align: center;
   gap: 4px;
   padding: 8px 6px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.04);
+}
+.rankup-card .artwork {
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: 0 !important;
+  aspect-ratio: 3 / 4;
+  margin: 0 0 2px;
+  border-radius: 8px;
 }
 .rankup-card b {
   font-size: 11px;
@@ -1272,7 +1282,8 @@ button:not(:disabled) { cursor: pointer; }
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
+  text-align: center;
   gap: 4px;
   padding: 8px 6px;
   border-radius: 12px;
@@ -1280,6 +1291,15 @@ button:not(:disabled) { cursor: pointer; }
   background: rgba(255, 255, 255, 0.03);
   color: inherit;
   cursor: pointer;
+}
+.draft-card .artwork {
+  flex: none;
+  width: 100%;
+  height: auto;
+  min-height: 0 !important;
+  aspect-ratio: 3 / 4;
+  margin: 0 0 2px;
+  border-radius: 8px;
 }
 .draft-card.is-picked {
   border-color: #f59e0b;

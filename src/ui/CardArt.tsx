@@ -52,7 +52,7 @@ export function FighterArt({ card }: { card: Card }) {
   const photo = photoFailed ? null : getArtworkUrl(card);
   if (!photo) return <div className="fighter-art"><IconMark card={card} large /></div>;
   const slug = artworkSlug(card.name);
-  const aspect = artworkAspect[slug] ?? measured ?? 0.75;
+  const aspect = measured ?? artworkAspect[slug] ?? 0.75;
   return <div className="fighter-art has-aura" style={{ "--tint": artworkTint[slug] ?? "120, 190, 140", "--sprite-aspect": aspect } as CSSProperties}>
     <img className="fighter-sprite" src={photo} alt={`${card.name} artwork`} decoding="async" draggable={false}
       onLoad={(event) => setMeasured(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)}
