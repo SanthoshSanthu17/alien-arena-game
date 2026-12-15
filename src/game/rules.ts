@@ -163,6 +163,8 @@ export function createGame(
 const ROUND_DAMAGE = 10;
 export const GUARDED_DAMAGE = 5;
 const ROUND_RECOVERY = 10;
+// Arena matches end after this many rounds: the side with more health wins, then the one holding more cards.
+export const ARENA_MAX_ROUNDS = 50;
 // Ability boost: +12 on the 1-100 stats, -12 on Rank (lower wins), and +12% on Height (ft) and Weight (kg).
 function boosted(stat: Stat, value: number): number {
   if (stat === "rank") return value - 12;
@@ -348,6 +350,12 @@ function applyEndConditions(result: RoundResult): RoundResult {
   if (!p.deck.length && !o.deck.length) return setWinner(result, "draw");
   if (!p.deck.length) return setWinner(result, "opponent");
   if (!o.deck.length) return setWinner(result, "player");
+  if (state.mode === "arena" && state.round - 1 >= ARENA_MAX_ROUNDS) {
+    state.log.unshift(`Round limit reached (${ARENA_MAX_ROUNDS}). More health wins, then more cards.`);
+    if (p.health !== o.health) return setWinner(result, p.health > o.health ? "player" : "opponent");
+    if (p.deck.length !== o.deck.length) return setWinner(result, p.deck.length > o.deck.length ? "player" : "opponent");
+    return setWinner(result, "draw");
+  }
   if (state.round > 500) return setWinner(result, "draw");
   return result;
 }

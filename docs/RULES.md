@@ -27,7 +27,7 @@ Arena, the computer's turns, and the online duel.
 
 Shuffle the 52-card catalog and deal 26 cards to each side. The current winner
 chooses the next stat; the player starts. The computer uses its own active card
-only. Ties leave the player as next chooser. The first player to collect all
+only. A tie leaves the same player as the next chooser. The first player to collect all
 instances wins.
 
 ## Arena
@@ -71,7 +71,7 @@ Resolution order:
    damage (5 if the loser activated Guard) and the winner recovers 10 health
    (maximum 100). Ties award no damage or recovery and add both cards to the pot.
 5. Resolve simultaneous health/deck exhaustion as a draw; otherwise zero health
-   or an empty deck loses. The 500-round limit is checked after the round.
+   or an empty deck loses. The 500-round limit is checked after the round. In Arena the match also ends after `ARENA_MAX_ROUNDS` (50) rounds: higher health wins, then more cards, otherwise a draw.
 
 Running out of energy never ends a match; it only blocks abilities until energy
 regenerates. The damage, guard damage, and recovery numbers are the constants
@@ -121,4 +121,4 @@ available in Classic or the online duel, and not after the match has ended.
   They never look at your hidden card.
 
 The UI presents the selected difficulty. AI-vs-AI match completion and
-information-flow tests are not included yet.
+information-flow tests are not included yet.

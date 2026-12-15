@@ -1335,3 +1335,10 @@ button:not(:disabled) { cursor: pointer; }
 .draft-actions .button {
   flex: 1;
 }
+.setting-row-backup { align-items: flex-start; padding: 12px 0; flex-wrap: wrap; }
+.backup-box { flex: 1 1 260px; min-width: 0; display: grid; gap: 8px; }
+.backup-box textarea { width: 100%; resize: vertical; box-sizing: border-box; padding: 8px 10px; border-radius: 9px; border: 1px solid #3c5549; background: #0d1715; color: #dbe8dc; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+.backup-actions { display: flex; gap: 8px; }
+.backup-actions .button { flex: 1; min-height: 40px; }
+.backup-actions .button:disabled { opacity: .45; cursor: not-allowed; }
+.roadmap-tier.is-replay { cursor: pointer; }

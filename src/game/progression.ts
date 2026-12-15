@@ -43,7 +43,7 @@ export const LEVEL_TIERS: LevelTier[] = [
     scanUnlocked: false,
     masterControlUnlocked: false,
     powerTitle: "Pure Stat Duels",
-    summary: "40 cards unlocked · Easy AI (20% best cards) · Abilities locked",
+    summary: "40 cards unlocked · Easy AI (20% best cards) · Abilities locked, energy buys Hints",
   },
   {
     level: 2,
@@ -117,13 +117,13 @@ export const LEVEL_TIERS: LevelTier[] = [
     difficulty: "impossible",
     difficultyLabel: "Impossible",
     cpuBestShare: 0.9,
-    startingEnergy: 4,
+    startingEnergy: 5,
     guardUnlocked: true,
     boostUnlocked: true,
     scanUnlocked: true,
     masterControlUnlocked: true,
     powerTitle: "Master Control (Pick 3)",
-    summary: "All 52 cards unlocked · Impossible AI (90% best) · Draft 3 cards",
+    summary: "All 52 cards unlocked · Impossible AI (90% best) · Draft 3 cards · Start with full 5 energy",
   },
 ];
 

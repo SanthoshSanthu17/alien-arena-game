@@ -23,7 +23,7 @@ import {
   type LevelTier,
 } from "../game/progression";
 import {
-  aiWantsAbility, buyHint, canBuyHint, canUseScan, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, isAbilityEffectUnlocked, playRound, useOmnitrixScan,
+  aiWantsAbility, ARENA_MAX_ROUNDS, buyHint, canBuyHint, canUseScan, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, isAbilityEffectUnlocked, playRound, useOmnitrixScan,
   type Difficulty, type GameState, type Mode, type RoundResult,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
@@ -50,6 +50,24 @@ function readScreen(): Screen {
 function matchXp(outcome: "player" | "opponent" | "draw", mode: string): number {
   if (mode !== "arena") return 0;
   return outcome === "player" ? 50 : outcome === "draw" ? 20 : 10;
+}
+// Backup code: a short text the player can copy to another device or keep as a safety copy.
+const backupPrefix = "AA1:";
+function makeBackupCode(profile: Profile): string {
+  const json = JSON.stringify({ xp: profile.xp, wins: profile.wins, losses: profile.losses, draws: profile.draws, streak: profile.streak, lastReward: profile.lastReward, history: profile.history });
+  return backupPrefix + btoa(unescape(encodeURIComponent(json)));
+}
+function parseBackupCode(code: string): Profile | null {
+  try {
+    const text = code.trim();
+    if (!text.startsWith(backupPrefix)) return null;
+    const raw = JSON.parse(decodeURIComponent(escape(atob(text.slice(backupPrefix.length)))));
+    const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(Math.floor(value), 1_000_000) : null);
+    const xp = count(raw.xp), wins = count(raw.wins), losses = count(raw.losses), draws = count(raw.draws), streak = count(raw.streak);
+    if (xp === null || wins === null || losses === null || draws === null || streak === null) return null;
+    const history = Array.isArray(raw.history) ? raw.history.filter((entry: unknown): entry is string => typeof entry === "string").slice(0, 12).map((entry: string) => entry.slice(0, 80)) : [];
+    return { xp, level: getLevelFromXp(xp), wins, losses, draws, streak, lastReward: typeof raw.lastReward === "string" ? raw.lastReward.slice(0, 10) : "", history };
+  } catch { return null; }
 }
 function readProfile(): Profile {
   try {
@@ -111,6 +129,10 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [roadmapOpen, setRoadmapOpen] = useState(false);
   const [rankUpTier, setRankUpTier] = useState<LevelTier | null>(null);
+  // Level the player had when we last looked, so a rank-up is detected in an effect instead of inside a state updater.
+  const lastLevel = useRef(profile.level);
+  const [backupText, setBackupText] = useState("");
+  const [backupNote, setBackupNote] = useState("");
   const [draftOpen, setDraftOpen] = useState(false);
   const [draftPicks, setDraftPicks] = useState<string[]>([]);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
@@ -168,6 +190,10 @@ function App() {
     localStorage.setItem(profileKey, JSON.stringify(profile));
     setDifficulty(getDifficultyForLevel(profile.level));
   }, [profile]);
+  useEffect(() => {
+    if (profile.level > lastLevel.current) setRankUpTier(getTier(profile.level));
+    lastLevel.current = profile.level;
+  }, [profile.level]);
   useEffect(() => { localStorage.setItem(settingsKey, JSON.stringify(settings)); }, [settings]);
   useEffect(() => { setEnabled(settings.sound && settings.commentary); setVoiceVolume(settings.volume); }, [settings.sound, settings.commentary, settings.volume]);
   // The match-end line keeps playing on the results screen; every other screen change silences commentary.
@@ -227,7 +253,6 @@ function App() {
       setProfile((current) => {
         const nextXp = current.xp + xp;
         const nextLevel = getLevelFromXp(nextXp);
-        if (nextLevel > current.level) setRankUpTier(getTier(nextLevel));
         return {
           ...current,
           xp: nextXp,
@@ -471,7 +496,6 @@ function App() {
     setProfile((current) => {
       const nextXp = current.xp + 25;
       const nextLevel = getLevelFromXp(nextXp);
-      if (nextLevel > current.level) setRankUpTier(getTier(nextLevel));
       return { ...current, xp: nextXp, level: nextLevel, lastReward: today };
     });
     setMessage("Daily reward claimed: +25 XP. Your progress is saved on this device.");
@@ -717,6 +741,8 @@ function App() {
               })}
             </div>
             <p className="setup-note"><strong>{activeTier.name}:</strong> {activeTier.summary}.</p>
+            {activeTier.level < 5 && <p className="setup-note"><strong>Next unlock · Level {activeTier.level + 1}:</strong> {getNewlyUnlockedCards(activeTier.level + 1).map((card) => card.name).join(", ")}.</p>}
+            <p className="setup-note">Arena matches end after {ARENA_MAX_ROUNDS} rounds: more health wins, then more cards.</p>
           </>
         )}
         <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> {mode === "arena" && activeTier.masterControlUnlocked ? "MASTER CONTROL DRAFT (PICK 3)" : "START MATCH"} <ArrowRight size={17} /></button>
@@ -724,6 +750,20 @@ function App() {
     </main>;
   };
 
+  const copyBackup = () => {
+    const code = makeBackupCode(profile);
+    setBackupText(code);
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => setBackupNote("Backup code copied. Keep it somewhere safe."), () => setBackupNote("Copy it from the box below."));
+    else setBackupNote("Copy it from the box below.");
+  };
+  const restoreBackup = () => {
+    const restored = parseBackupCode(backupText);
+    if (!restored) { setBackupNote("That backup code is not valid."); return; }
+    if (!window.confirm(`Replace the progress on this device with the backup (${restored.xp} XP, Level ${restored.level})?`)) return;
+    lastLevel.current = restored.level;
+    setProfile(restored);
+    setBackupNote(`Progress restored: Level ${restored.level}, ${restored.xp} XP.`);
+  };
   const settingsPage = () => <main className="shell subpage fit-page">{pageHeader("Settings", "ACCESSIBILITY · LOCAL PREFERENCES")}
     <div className="settings-panel">
       <div className="setting-row"><div><b>Sound effects</b><small>Original synthesized interface tones</small></div><button className={`switch ${settings.sound ? "switch-on" : ""}`} role="switch" aria-checked={settings.sound} onClick={() => setSettings((current) => ({ ...current, sound: !current.sound }))}><span /></button></div>
@@ -734,6 +774,7 @@ function App() {
       <div className="setting-row"><div><b>Replay tutorial</b><small>Review the rules and battle flow</small></div><button className="button button-secondary" onClick={startTutorial}>OPEN TUTORIAL</button></div>
       <div className="setting-row"><div><b>Install app</b><small>{install.installed ? "Alien Arena is installed on this device" : install.canInstall ? "One-tap launch from your home screen, full screen, works offline" : "In your browser menu choose Install app or Add to Home screen"}</small></div>{install.installed ? <span className="status-pill">INSTALLED</span> : install.canInstall ? <button className="button button-secondary" onClick={() => { void install.install(); }}>INSTALL APP</button> : <span className="status-pill">BROWSER MENU</span>}</div>
       <div className="setting-row"><div><b>Connection</b><small>Offline game ready · Online server is not configured in this build</small></div><span className="status-pill">LOCAL</span></div>
+      <div className="setting-row setting-row-backup"><div><b>Backup progress</b><small>Level, XP and stats live only on this device. Copy a code to keep or move them.</small></div><div className="backup-box"><textarea value={backupText} onChange={(event) => { setBackupText(event.target.value); setBackupNote(""); }} placeholder="Backup code appears here. Paste a code to restore." rows={2} spellCheck={false} aria-label="Backup code" /><div className="backup-actions"><button type="button" className="button button-secondary" onClick={copyBackup}>COPY CODE</button><button type="button" className="button button-secondary" onClick={restoreBackup} disabled={!backupText.trim()}>RESTORE</button></div>{backupNote && <small role="status">{backupNote}</small>}</div></div>
       <div className="setting-row"><div><b>Privacy</b><small>Profile, saves, and settings remain in this browser.</small></div><span className="status-pill">DEVICE ONLY</span></div>
     </div><p className="version-note">ALIEN ARENA · BUILD 0.1.0 · This independent fan concept is not affiliated with any rights holder.</p>
   </main>;
@@ -745,7 +786,7 @@ function App() {
       { title: "Meet your roster", text: "Every card has a unique rank, six battle stats, and an Arena ability. Tap any card in the archive to inspect its full profile.", icon: <Grid2X2 /> },
       { title: "Choose your stat", text: "On your turn, choose one of seven values. Higher wins for the six stats; lower rank wins when you choose Rank.", icon: <Gamepad2 /> },
       { title: "Reveal the battle", text: "Both cards are revealed together. The winner claims both cards plus any cards waiting in the pot.", icon: <Sparkles /> },
-      { title: "Ties and the pot", text: "Tied values add both cards to the pot. The next winner collects the entire stack. A 500-round limit prevents endless games.", icon: <Layers3 /> },
+      { title: "Ties and the pot", text: "Tied values add both cards to the pot. The next winner collects the entire stack. Classic stops at 500 rounds; Arena ends at round 50 and more health wins.", icon: <Layers3 /> },
       { title: "Two ways to fight", text: "Classic is a simple 52-card war. Arena deals you 26 cards by difficulty, with 100 health, energy, and abilities.", icon: <Shield /> },
     ];
     const step = steps[tutorialStep];
@@ -768,6 +809,7 @@ function App() {
       <p className="eyebrow">{won ? `${game?.mode.toUpperCase()} CHAMPION · MATCH COMPLETE` : `MATCH COMPLETE · ${game?.mode.toUpperCase()}`}</p>
       <h1>{won ? "Victory Achieved" : draw ? "Stalemate." : "Defeated."}</h1>
       <p className="result-subtitle">{won ? "Total tactical dominance. The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
+      {game?.mode === "arena" && !progress.isMax && <p className="result-subtitle">{progress.target - progress.current} XP to Level {tier.level + 1} · about {Math.ceil((progress.target - progress.current) / 50)} more {Math.ceil((progress.target - progress.current) / 50) === 1 ? "win" : "wins"}.</p>}
       {won && <div className="victory-banner">
         <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> {game && game.mode === "arena" ? "+50 XP REWARD" : "PRACTICE · NO XP"}</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} WIN STREAK</span></div>
         <div className="victory-xp"><div className="victory-xp-meta"><span>LEVEL {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? `MAX RANK · ${profile.xp} XP` : `${progress.current} / ${progress.target} XP`}</small></div><div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div></div>
@@ -799,7 +841,8 @@ function App() {
           {LEVEL_TIERS.map((tier) => {
             const reached = profile.level >= tier.level;
             const current = profile.level === tier.level;
-            return <div key={tier.level} className={`roadmap-tier ${current ? "is-current" : reached ? "is-reached" : "is-locked"}`} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
+            const replay = reached && tier.level > 1;
+            return <div key={tier.level} className={`roadmap-tier ${current ? "is-current" : reached ? "is-reached" : "is-locked"} ${replay ? "is-replay" : ""}`.trim()} {...(replay ? { role: "button", tabIndex: 0, title: "Replay rank-up", onClick: () => setRankUpTier(tier), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setRankUpTier(tier); } } } : {})} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
               <div className="roadmap-badge"><Crown size={15} /><span>L{tier.level}</span></div>
               <div className="roadmap-copy">
                 <div className="roadmap-head"><b>{tier.name}</b><small>{tier.minXp}+ XP · {tier.badgeLabel}</small></div>
