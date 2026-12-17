@@ -1,19 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, ChevronDown, CircleHelp,
-  Crown, Eye, Flame, Gamepad2, Grid2X2, Heart, Layers3, Lock, Play,
-  RotateCcw, Settings2, Shield, Sparkles, Swords, Trophy, Volume2, VolumeX, X,
+  Activity, ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, Crown, Download, Eye, Flame, Gamepad2, Gauge, Grid2X2, Heart, Layers3, Lock, Mic, Play,
+  RotateCcw, Save, Settings2, Shield, ShieldCheck, Sparkles, Swords, Timer, Trophy, Volume2, Wifi, X,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
-import { getArtworkUrl } from "../data/artwork";
 import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
 import { IconMark } from "./CardArt";
-import { HudHeader } from "./HudHeader";
+import { Ambient } from "./Ambient";
+import { HudHeader, LogoStage } from "./HudHeader";
+import { useParallax } from "./useParallax";
 import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
 import { OnlineDuel } from "./OnlineDuel";
 import { PowerBar, type PowerState } from "./PowerBar";
-import { THEME_CYCLE_MS, UI_THEMES, applyThemeToRoot } from "./themes";
 import { useInstall, useOfflineReady } from "./useApp";
 import { runBackClose } from "./backStack";
 import { useBackButton } from "./useBackButton";
@@ -23,7 +22,7 @@ import {
   type LevelTier,
 } from "../game/progression";
 import {
-  aiWantsAbility, ARENA_MAX_ROUNDS, buyHint, canBuyHint, canUseScan, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, isAbilityEffectUnlocked, playRound, useOmnitrixScan,
+  aiWantsAbility, buyHint, canBuyHint, canUseScan, chooseAiTurn, createGame, getCard, GUARDED_DAMAGE, hasBoughtHint, hintOdds, HINT_COST, isAbilityEffectUnlocked, playRound, useOmnitrixScan,
   type Difficulty, type GameState, type Mode, type RoundResult,
 } from "../game/rules";
 import { clearGame, loadGame, saveGame } from "../game/storage";
@@ -80,30 +79,30 @@ function readSettings(): Settings {
   catch { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4 }; }
 }
 // Collection tile. Battles use BattleCard instead.
-function AlienCard({ card }: { card: Card }) {
-  return <article className="alien-card card-compact">
-    <div className="card-heading"><span className="card-rank">#{String(card.rank).padStart(2, "0")}</span></div>
-    <IconMark card={card} />
-    <div className="card-name">{card.name}</div>
-    <div className="card-stats">
-      {stats.map((stat) => <div key={stat} className="mini-stat">
-        <span>{statLabels[stat]}</span><b>{formatStat(stat, stat === "rank" ? card.rank : card[stat])}</b>
-      </div>)}
-    </div>
-    <div className="card-ability"><span>ABILITY</span><b>{card.ability.name}</b></div>
-  </article>;
-}
 function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
   return <div className="modal-shade" role="presentation" onClick={onClose}><section className="modal card-detail" role="dialog" aria-modal="true" aria-label={`${card.name} details`} onClick={(event) => event.stopPropagation()}>
-    <button className="icon-button modal-close" onClick={onClose} aria-label="Close card details">×</button>
+    <button className="icon-button modal-close" onClick={onClose} aria-label="Close card details"><X size={16} /></button>
     <div className="detail-art"><IconMark card={card} large /></div>
-    <div className="detail-copy"><p className="eyebrow">Rank #{String(card.rank).padStart(2, "0")}</p><h2>{card.name}</h2><p>{card.description}</p>
+    <div className="detail-copy"><p className="eyebrow">RANK #{String(card.rank).padStart(2, "0")}</p><h2>{card.name}</h2>
       <div className="detail-stats">{stats.map((stat) => <div key={stat}><span>{statLabels[stat]}</span><b>{formatStat(stat, stat === "rank" ? card.rank : card[stat])}</b></div>)}</div>
-      <div className="ability-box"><span>ARENA ABILITY · {card.ability.cost} ENERGY</span><b>{card.ability.name}</b><p>{card.ability.description}</p></div>
-      <small>{getArtworkUrl(card) ? "Supplied artwork · rights confirmed by owner" : "Original generated placeholder art · not official artwork"}</small>
+      <div className="ability-box"><span>ABILITY</span><b>{card.ability.name}</b><i>⚡ {card.ability.cost}</i></div>
     </div>
   </section></div>;
 }
+
+function Switch({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return <button className={`switch ${on ? "switch-on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={onClick}><span /></button>;
+}
+
+// Compact one-line version of the round result for the result bar ("You win 7.0 ft to 6.5 ft · −10 HP").
+function shortResult(message: string): string {
+  const tie = /^Tie: (.+?) to (.+?)\./.exec(message);
+  if (tie) return `Tie · ${tie[1]} to ${tie[2]}`;
+  const win = /^(.+?) (?:win|wins) (.+?) to (.+?)(?: and deals (\d+) damage.*)?\.$/.exec(message);
+  if (win) return `${win[1]} ${win[1] === "You" ? "win" : "wins"} ${win[2]} to ${win[3]}${win[4] ? ` · −${win[4]} HP` : ""}`;
+  return message;
+}
+
 function App() {
   const [screen, setScreen] = useState<Screen>(readScreen);
   const restoreBattle = useRef(screen === "battle");
@@ -136,6 +135,8 @@ function App() {
   const [draftOpen, setDraftOpen] = useState(false);
   const [draftPicks, setDraftPicks] = useState<string[]>([]);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
+  const [previewTier, setPreviewTier] = useState<number | null>(null);
+  useParallax(!settings.reducedMotion);
   const processedResult = useRef<string | null>(null);
   // The timer that ends the post-round reveal. Only one runs at a time.
   const hideTimer = useRef<number | null>(null);
@@ -151,15 +152,6 @@ function App() {
   // Consecutive round wins for each side this match, for commentary.
   const streaks = useRef({ player: 0, opponent: 0 });
 
-  useEffect(() => {
-    let index = 0;
-    applyThemeToRoot(UI_THEMES[0]);
-    const timer = window.setInterval(() => {
-      index = (index + 1) % UI_THEMES.length;
-      applyThemeToRoot(UI_THEMES[index]);
-    }, THEME_CYCLE_MS);
-    return () => window.clearInterval(timer);
-  }, []);
   useEffect(() => {
     try { sessionStorage.setItem(screenKey, screen === "results" ? "home" : screen); } catch { /* storage unavailable */ }
   }, [screen]);
@@ -375,7 +367,7 @@ function App() {
     streaks.current = { player: 0, opponent: 0 };
     setPendingStat(null);
     setBattlePanel(null);
-    setMessage("Choose a stat. Higher wins, except rank: lower wins.");
+    setMessage("Pick a stat");
     setScreen("battle");
     storeGame(next).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Unable to save match."));
     if (next.status === "playing" && next.currentPlayer === "opponent") performAi(next);
@@ -388,7 +380,7 @@ function App() {
     setRevealedCards({ player: getCard(top.cardId), opponent: getCard(rivalTop.cardId) });
     const card = getCard(top.cardId);
     if (selectedAbility && game.mode === "arena" && game.players[0].energy + 1 < card.ability.cost) {
-      setMessage(`Not enough energy for ${card.ability.name}.`);
+      setMessage("Not enough energy");
       speak(`short-${game.round}`, lowEnergyLine(card.ability.name), 3);
       return;
     }
@@ -435,7 +427,7 @@ function App() {
     if (next === game) return;
     setGame(next);
     const rival = getCard(next.players[1].deck[0].cardId);
-    setMessage(`Omnitrix Scan: Opponent's card is ${rival.name} (Rank #${rival.rank}).`);
+    setMessage(`Scan: ${rival.name} · Rank #${rival.rank}`);
     playUiTone("powerup", settings.volume, settings.sound);
     try {
       await saveGame(next);
@@ -458,7 +450,7 @@ function App() {
     if (!top || !rivalTop) return;
     const card = getCard(top.cardId);
     if (selectedAbility && game.players[0].energy + 1 < card.ability.cost) {
-      setMessage(`Not enough energy for ${card.ability.name}.`);
+      setMessage("Not enough energy");
       speak(`short-${game.round}`, lowEnergyLine(card.ability.name), 3);
       return;
     }
@@ -492,13 +484,13 @@ function App() {
   };
   const claimDaily = () => {
     const today = new Date().toISOString().slice(0, 10);
-    if (profile.lastReward === today) { setMessage("Daily reward already claimed. Come back after your next day begins."); return; }
+    if (profile.lastReward === today) { setMessage("Daily reward already claimed"); return; }
     setProfile((current) => {
       const nextXp = current.xp + 25;
       const nextLevel = getLevelFromXp(nextXp);
       return { ...current, xp: nextXp, level: nextLevel, lastReward: today };
     });
-    setMessage("Daily reward claimed: +25 XP. Your progress is saved on this device.");
+    setMessage("Daily reward: +25 XP");
     playUiTone("reward", settings.volume, settings.sound);
   };
   const setScreenWithNav = (next: Screen) => { setMessage(""); setScreen(next); };
@@ -526,71 +518,67 @@ function App() {
       default: setScreenWithNav("home"); return true;
     }
   });
-  const home = () => <main className="shell home-shell">
-    <HudHeader status={offlineReady ? "OFFLINE READY" : "ONLINE"} historyCount={profile.history.length} onHistory={() => setHistoryOpen(true)} onSettings={() => setScreenWithNav("settings")} onLogo={() => playUiTone("powerup", settings.volume, settings.sound)} />
-    <section className="hero">
-      <div className="hero-copy"><div className="eyebrow-wrap"><p className="eyebrow">INTERSTELLAR COMBAT SYSTEMS</p></div><h1>Choose your next evolution</h1>
-        <div className="hero-actions"><span className="cta-wrap"><button className="cta" onClick={() => setScreenWithNav("play")}>ENTER THE ARENA <ArrowRight size={18} /></button></span>
-          <div className="hero-actions-row"><button className="cta-small" onClick={startTutorial}><CircleHelp size={15} /> HOW TO PLAY</button>
-</div></div>
-      </div>
-    </section>
-    {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
-    {(() => {
-      const tier = getTier(profile.level);
-      const progress = getXpProgress(profile.xp);
-      const unlockedCount = getUnlockedCards(profile.level).length;
-      return <section className="profile-strip" style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
-        <button type="button" className="level-trigger" onClick={() => setRoadmapOpen(true)} title="View 5-level rank roadmap">
-          <div className="level-icon rank-badge"><Crown size={18} /></div>
+  const home = () => {
+    const tier = getTier(profile.level);
+    const progress = getXpProgress(profile.xp);
+    const unlockedCount = getUnlockedCards(profile.level).length;
+    const claimedToday = profile.lastReward === new Date().toISOString().slice(0, 10);
+    const gamesPlayed = profile.wins + profile.losses + profile.draws;
+    return <main className="shell home-shell">
+      <HudHeader status={offlineReady ? "OFFLINE READY" : "ONLINE"} historyCount={profile.history.length} giftReady={!claimedToday} onHistory={() => setHistoryOpen(true)} onSettings={() => setScreenWithNav("settings")} onHelp={startTutorial} onGift={claimDaily} />
+      <section className="hero">
+        <LogoStage onLogo={() => playUiTone("powerup", settings.volume, settings.sound)} />
+        <h1>Choose your next evolution</h1>
+      </section>
+      <button className="cta" onClick={() => setScreenWithNav("play")}>ENTER THE ARENA <ArrowRight size={20} /></button>
+      {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
+      <section className="profile-strip" style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
+        <button type="button" className="level-trigger" onClick={() => setRoadmapOpen(true)} aria-label="View rank roadmap">
+          <div className="level-icon rank-badge"><Crown size={20} /></div>
           <div className="level-copy">
-            <span>LEVEL {tier.level} · {tier.name.toUpperCase()}</span>
+            <div className="level-line"><span>LV {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? "MAX RANK" : `${progress.current} / ${progress.target} XP`}</small></div>
             <div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div>
-            <small>{progress.isMax ? `MAX RANK · ${profile.xp} XP` : `${progress.current} / ${progress.target} XP TO LEVEL ${tier.level + 1}`}</small>
           </div>
         </button>
-        <div className="profile-stat"><span>COLLECTION</span><b>{unlockedCount} <small>/ 52</small></b></div><div className="profile-stat"><span>WINS</span><b>{profile.wins.toString().padStart(2, "0")}</b></div><div className="profile-stat streak"><span>WIN STREAK</span><b><Flame size={15} /> {profile.streak}</b></div>
-      </section>;
-    })()}
-    <section className="hub-section"><div className="section-heading"><div><p className="eyebrow">YOUR NEXT MOVE</p><h2>Battle console</h2></div><span className="section-count">01 — 06</span></div>
+        <div className="profile-stat" aria-label={`${profile.wins} wins`}><Trophy size={15} /><b>{profile.wins}</b></div>
+        <div className="profile-stat streak" aria-label={`${profile.streak} win streak`}><Flame size={15} /><b>{profile.streak}</b></div>
+      </section>
       <div className="hub-grid">
-        <button className="hub-tile hub-primary" onClick={() => setScreenWithNav("play")}><div className="tile-symbol"><Swords /></div><span className="tile-tag">QUICK MATCH</span><b>Play vs AI</b><small>Tactical bot duel</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("online")}><div className="tile-symbol"><AudioLines /></div><span className="tile-tag">MULTIPLAYER</span><b>Online duel</b><small>Private room match</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("collection")}><div className="tile-symbol"><Grid2X2 /></div><span className="tile-tag">DATABASE</span><b>Collection</b><small>All 52 character cards</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><div className="tile-symbol"><Layers3 /></div><span className="tile-tag">ARENA MODE</span><b>Play Arena</b><small>26-card difficulty run</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile reward-tile" onClick={claimDaily}><div className="tile-symbol"><Sparkles /></div><span className="tile-tag">DAILY DROP</span><b>Claim 25 XP</b><small>{profile.lastReward === new Date().toISOString().slice(0, 10) ? "Claimed today" : "Daily bonus boost"}</small><ArrowRight className="tile-arrow" size={18} /></button>
-        <button className="hub-tile" onClick={() => setScreenWithNav("settings")}><div className="tile-symbol"><Settings2 /></div><span className="tile-tag">PREFERENCES</span><b>Settings</b><small>Audio, motion &amp; display</small><ArrowRight className="tile-arrow" size={18} /></button>
+        <button className="hub-tile hub-primary" style={{ ["--i" as string]: 0 }} onClick={() => { setMode("classic"); setScreenWithNav("play"); }}><span className="tile-symbol"><Swords /></span><b>Play vs AI</b><small>Classic duel</small></button>
+        <button className="hub-tile" style={{ ["--i" as string]: 1 }} onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><span className="tile-symbol"><Layers3 /></span><b>Play Arena</b><small>Ranked run</small></button>
+        <button className="hub-tile" style={{ ["--i" as string]: 2 }} onClick={() => setScreenWithNav("online")}><span className="tile-symbol"><AudioLines /></span><b>Online duel</b><small>Private room</small></button>
+        <button className="hub-tile" style={{ ["--i" as string]: 3 }} onClick={() => setScreenWithNav("collection")}><span className="tile-symbol"><Grid2X2 /></span><b>Collection</b><small>{unlockedCount} / 52 unlocked</small></button>
       </div>
-    </section>
-    <section className="continue-bar" aria-label="Continue mission"><div className="mini-emblem" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3C10 3 6.5 7.4 6.5 13.4c0 5.4 3.5 11.4 9.5 15.6 6-4.2 9.5-10.2 9.5-15.6C25.5 7.4 22 3 16 3Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.6"/><path d="M10.2 13.5c1.9.3 3.7 1.4 4.3 3.1-2 .4-3.8-.5-4.3-3.1Zm11.6 0c-1.9.3-3.7 1.4-4.3 3.1 2 .4 3.8-.5 4.3-3.1Z" fill="currentColor"/><path d="M16 20.5v4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg></div><div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "NO ACTIVE MATCH"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "Your next story starts here"}</b></div><button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={14} /></button></section>
-    <footer className="footer"><span>ALIEN ARENA <i>·</i> ORIGINAL FAN-MADE CONCEPT <i>·</i> BUILD 0.1.0 <i>·</i> LOCAL PROFILE</span></footer>
-    {historyOpen && <div className="modal-shade" role="presentation" onClick={() => setHistoryOpen(false)}><section className="modal history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
-      <div className="panel-heading">
-        <div className="history-title-group"><span className="history-title-icon"><Trophy size={15} /></span><div><h3 id="history-title">Match History</h3><small>{profile.history.length} {profile.history.length === 1 ? "MATCH" : "MATCHES"} LOGGED</small></div></div>
-        <button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus><X size={16} /></button>
-      </div>
-      <div className="history-summary">
-        <div><span>WINS</span><b className="won">{profile.wins}</b></div>
-        <div><span>LOSSES</span><b className="lost">{profile.losses}</b></div>
-        <div><span>WIN RATE</span><b>{profile.wins + profile.losses + profile.draws > 0 ? `${Math.round((profile.wins / (profile.wins + profile.losses + profile.draws)) * 100)}%` : "0%"}</b></div>
-      </div>
-      <div className="history-list">
-        {profile.history.length ? profile.history.map((entry, index) => {
-          const parts = entry.split("·").map((part) => part.trim());
-          const date = parts[0] ?? "";
-          const outcome = parts[1] ?? entry;
-          const matchMode = (parts[2] ?? "").toUpperCase();
-          const isWin = outcome.includes("Victory");
-          const isLoss = outcome.includes("Defeat");
-          return <div className={`history-row ${isWin ? "is-win" : isLoss ? "is-loss" : "is-draw"}`} key={`${entry}-${index}`}>
-            <span className={`history-mark ${isWin ? "won" : isLoss ? "lost" : "draw"}`}>{isWin ? "W" : isLoss ? "L" : "D"}</span>
-            <div className="history-info"><b>{outcome.toUpperCase()}</b><small>{date}</small></div>
-            {matchMode && <span className="history-mode">{matchMode}</span>}
-          </div>;
-        }) : <div className="empty-note">No matches yet. Your first battle is waiting.</div>}
-      </div>
-    </section></div>}
-  </main>;
+      <section className="continue-bar" aria-label="Continue match">
+        <div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "CONTINUE"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "No saved match"}</b></div>
+        <button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={16} /></button>
+      </section>
+      {historyOpen && <div className="modal-shade" role="presentation" onClick={() => setHistoryOpen(false)}><section className="modal sheet history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
+        <div className="sheet-head"><span className="sheet-icon"><Trophy size={16} /></span><h3 id="history-title">Match history</h3><span className="sheet-meta">{gamesPlayed} played</span><button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus><X size={16} /></button></div>
+        <div className="history-summary">
+          <div><span>WINS</span><b className="won">{profile.wins}</b></div>
+          <div><span>LOSSES</span><b className="lost">{profile.losses}</b></div>
+          <div><span>WIN RATE</span><b>{gamesPlayed > 0 ? `${Math.round((profile.wins / gamesPlayed) * 100)}%` : "0%"}</b></div>
+        </div>
+        <div className="history-list">
+          {profile.history.length ? profile.history.map((entry, index) => {
+            const parts = entry.split("·").map((part) => part.trim());
+            const date = parts[0] ?? "";
+            const outcome = parts[1] ?? entry;
+            const matchMode = (parts[2] ?? "").toUpperCase();
+            const isWin = outcome.includes("Victory");
+            const isLoss = outcome.includes("Defeat");
+            return <div className={`history-row ${isWin ? "is-win" : isLoss ? "is-loss" : "is-draw"}`} key={`${entry}-${index}`}>
+              <span className={`history-mark ${isWin ? "won" : isLoss ? "lost" : "draw"}`}>{isWin ? "W" : isLoss ? "L" : "D"}</span>
+              <b>{outcome.toUpperCase()}</b>
+              <small>{date}</small>
+              {matchMode && <span className="history-mode">{matchMode}</span>}
+            </div>;
+          }) : <div className="empty-note">No matches yet</div>}
+        </div>
+      </section></div>}
+    </main>;
+  };
 
   const battle = () => {
     if (!game) return <main className="shell"><p className="eyebrow loading-note">LOADING MATCH…</p></main>;
@@ -611,32 +599,30 @@ function App() {
     const odds = hintBought && !revealed ? hintOdds(game, "player") : null;
     const bestOdds = odds ? Math.max(...stats.map((stat) => odds[stat])) : 0;
     const bestStat = odds ? stats.find((stat) => odds[stat] === bestOdds) ?? null : null;
-    const hintNote = odds && waitingForReveal && pendingStat ? `Your odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "See your win chance on every stat";
+    const hintNote = odds && waitingForReveal && pendingStat ? `Odds: ${statLabels[pendingStat]} ${odds[pendingStat]}%` : bestStat ? `Best: ${statLabels[bestStat]} ${bestOdds}%` : "Win odds";
     const activeLevel = game.playerLevel ?? profile.level;
     const guard = playerCard?.ability.effect === "guard";
     const abilityUnlocked = playerCard ? isAbilityEffectUnlocked(playerCard.ability.effect, activeLevel) : false;
     const abilityState: PowerState = !playerCard ? "waiting" : !abilityUnlocked ? "locked" : !canAct ? "waiting" : selectedAbility ? "armed" : affordable ? "ready" : "locked";
     const hintState: PowerState = hintBought ? "used" : !canAct ? "waiting" : canBuyHint(game, "player") ? "ready" : "locked";
     const abilityTitle = guard ? "Damage guard" : "+12 boost";
-    const abilityNote = !abilityUnlocked
-      ? (guard ? "Unlocks at Level 2 (Veteran)" : "Unlocks at Level 3 (Hero)")
-      : guard ? `Take only ${GUARDED_DAMAGE} damage instead of 10 if you lose` : "+12 to chosen stat (+12% Height & Weight)";
+    const abilityNote = !abilityUnlocked ? (guard ? "Unlocks Lv 2" : "Unlocks Lv 3") : guard ? `Take ${GUARDED_DAMAGE} dmg, not 10` : "+12 to chosen stat";
     const tierInfo = getTier(activeLevel);
     const scanReady = canUseScan(game) && !revealed;
-    const rule = arena ? "Ability bonuses apply · lower rank wins" : "Higher wins · lower rank wins";
+    const rule = arena ? "Abilities on · lower rank wins" : "Higher wins · lower rank wins";
     const tone: StatTone = revealed ? (revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie") : "incoming";
     const rivalTone: StatTone = revealedWinner === "opponent" ? "win" : revealedWinner === "player" ? "lose" : "tie";
     return <main className="shell game-shell">
       <header className="topbar"><button className="back-link" onClick={() => setBattlePanel("leave")} aria-haspopup="dialog"><ArrowLeft size={17} /> HUB</button><div className="battle-title"><span>{game.mode === "classic" ? "CLASSIC MODE" : "ARENA MODE"}</span><b>ROUND {String(revealed ? Math.max(1, game.round - 1) : game.round).padStart(2, "0")}</b></div>
         <div className="topbar-right"><button className="icon-button" onClick={() => setBattlePanel("log")} aria-haspopup="dialog" aria-label={`Combat log, ${roundsPlayed} ${roundsPlayed === 1 ? "round" : "rounds"} played`}><BookOpen size={18} />{roundsPlayed > 0 && <span className="icon-badge" aria-hidden="true">{roundsPlayed > 99 ? "99+" : roundsPlayed}</span>}</button><button className="icon-button" onClick={() => setScreenWithNav("settings")} aria-label="Open settings"><Settings2 size={18} /></button></div></header>
-      <div className="battle-score"><div className="fighter"><span>YOU</span><b>{player.deck.length}<small> CARDS</small></b>{arena && <div className="resource-row"><Heart size={13} /> {player.health}<EnergyPips value={player.energy} /></div>}</div><div className="pot-counter"><span>POT</span><b>{game.pot.length}</b><small>CARDS</small></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b>{opponent.deck.length}<small> CARDS</small></b>{arena && <div className="resource-row"><Heart size={13} /> {opponent.health}<EnergyPips value={opponent.energy} /></div>}</div></div>
+      <div className="battle-score"><div className="fighter"><span>YOU</span><b key={player.deck.length}>{player.deck.length}<small> CARDS</small></b>{arena && <div className="resource-row"><Heart size={13} /> {player.health}<EnergyPips value={player.energy} /></div>}</div><div className="pot-counter"><span>POT</span><b key={game.pot.length}>{game.pot.length}</b></div><div className="fighter opponent"><span className="opponent-label"><b>OPPONENT</b><i>{difficulty.toUpperCase()}</i></span><b key={opponent.deck.length}>{opponent.deck.length}<small> CARDS</small></b>{arena && <div className="resource-row"><Heart size={13} /> {opponent.health}<EnergyPips value={opponent.energy} /></div>}</div></div>
       <section className="battle-arena">
-        {playerCard && <DuelStage revealed={revealed} caption={canPick ? `Tap a stat to play it · ${rule}` : rule}
-          mine={<BattleCard card={playerCard} side="mine" onPick={chooseStat} pickable={canPick} focusStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} tone={tone} odds={odds} bestStat={isPlayerTurn ? bestStat : null} />}
+        {playerCard && <DuelStage revealed={revealed} caption={canPick ? "Tap a stat · lower rank wins" : rule}
+          mine={<BattleCard key={`${game.round}-${playerCard.id}`} card={playerCard} side="mine" onPick={chooseStat} pickable={canPick} focusStat={revealed ? revealedStat : waitingForReveal ? pendingStat : null} tone={tone} odds={odds} bestStat={isPlayerTurn ? bestStat : null} />}
           rival={opponentCard ? <BattleCard card={opponentCard} side="rival" focusStat={revealedStat} tone={rivalTone} /> : null} />}
         {revealed
-          ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{message}</span></div>
-          : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN — SELECT A STAT" : waitingForReveal && pendingStat ? `OPPONENT CHOSE ${statLabels[pendingStat].toUpperCase()} — ARM ABILITY & REVEAL` : "OPPONENT IS DECIDING"}</div>}
+          ? <div className={`result-bar tone-${revealedWinner === "player" ? "win" : revealedWinner === "opponent" ? "lose" : "tie"}`} role="status"><span className="result-text">{shortResult(message)}</span></div>
+          : <div className="turn-banner" aria-live="polite"><span className={isPlayerTurn ? "turn-dot" : "turn-dot cpu"} />{game.status === "finished" ? "MATCH COMPLETE" : isPlayerTurn ? "YOUR TURN" : waitingForReveal && pendingStat ? `CPU CHOSE ${statLabels[pendingStat].toUpperCase()} · ARM OR REVEAL` : "CPU IS THINKING"}</div>}
         {arena && playerCard && !revealed && <PowerBar
           ability={{ state: abilityState, name: abilityTitle, heading: playerCard.ability.name, badge: abilityState === "armed" ? "ARMED" : undefined, cost: playerCard.ability.cost, note: abilityNote, description: abilityUnlocked ? playerCard.ability.description : `${abilityNote}.`, onUse: toggleAbility }}
           hint={{ state: hintState, name: "Hint", cost: HINT_COST, note: hintNote, description: `Shows your win chance on every stat of this card for this round. It never reveals the opponent's card. Once per round.`, onUse: buyPlayerHint }} />}
@@ -648,59 +634,54 @@ function App() {
             onClick={activateScan}
           >
             <Eye size={15} />
-            <span>{scanActive ? "OMNITRIX SCAN ACTIVE — CPU CARD REVEALED" : game.scanUsed ? "OMNITRIX SCAN USED (1/MATCH)" : "OMNITRIX SCAN · REVEAL CPU CARD (1/MATCH)"}</span>
+            <span>{scanActive ? "SCAN ACTIVE · CPU CARD SHOWN" : game.scanUsed ? "SCAN USED" : "SCAN CPU CARD · 1 PER MATCH"}</span>
           </button>
         )}
         {waitingForReveal && <button className="button button-primary reveal-button" onClick={revealAiRound}>REVEAL <ArrowRight size={15} /></button>}
       </section>
-      {battlePanel === "log" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal history-modal log-modal" role="dialog" aria-modal="true" aria-labelledby="combat-log-title" onClick={(event) => event.stopPropagation()}>
-        <div className="panel-heading">
-          <div className="history-title-group"><span className="history-title-icon"><BookOpen size={15} /></span><div><h3 id="combat-log-title">Combat Log</h3><small>{game.log.length} {game.log.length === 1 ? "ENTRY" : "ENTRIES"}</small></div></div>
-          <button className="icon-button modal-close" onClick={() => setBattlePanel(null)} aria-label="Close combat log" autoFocus><X size={16} /></button>
-        </div>
+      {battlePanel === "log" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal sheet log-modal" role="dialog" aria-modal="true" aria-labelledby="combat-log-title" onClick={(event) => event.stopPropagation()}>
+        <div className="sheet-head"><span className="sheet-icon"><BookOpen size={16} /></span><h3 id="combat-log-title">Combat log</h3><span className="sheet-meta">{game.log.length}</span><button className="icon-button modal-close" onClick={() => setBattlePanel(null)} aria-label="Close combat log" autoFocus><X size={16} /></button></div>
         <div className="log-list">
           {game.log.map((line, index) => {
-            const roundMatch = /^Round\s+(\d+):\s*(.*)$/i.exec(line);
-            const tag = roundMatch ? `R${roundMatch[1].padStart(2, "0")}` : "INIT";
-            const body = roundMatch ? roundMatch[2] : line;
+            const roundMatch = /^Round\s+(\d+):\s*(.+?) chose ([A-Za-z ]+?)(?: \(lower wins\))?\./i.exec(line);
             const tone = /you win/i.test(line) ? "is-win" : /(cpu wins|opponent wins|you lose)/i.test(line) ? "is-loss" : /tie/i.test(line) ? "is-draw" : "";
+            const verdict = tone === "is-win" ? "WIN" : tone === "is-loss" ? "LOSS" : tone === "is-draw" ? "TIE" : "";
             return <div className={`log-entry ${tone}`} key={`${index}-${line}`}>
-              <span className="log-badge">{tag}</span>
-              <p>{body}</p>
+              <span className="log-badge">{roundMatch ? `R${roundMatch[1].padStart(2, "0")}` : "INIT"}</span>
+              <p>{roundMatch ? `${roundMatch[2]} chose ${roundMatch[3]}` : line}</p>
+              {verdict && <em>{verdict}</em>}
             </div>;
           })}
         </div>
       </section></div>}
-      {battlePanel === "leave" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-copy" onClick={(event) => event.stopPropagation()}>
-        <h3 id="leave-title">Leave this match?</h3>
-        <p id="leave-copy">Your progress is saved automatically, so you can continue from the hub. Forfeiting discards this match.</p>
+      {battlePanel === "leave" && <div className="modal-shade" role="presentation" onClick={() => setBattlePanel(null)}><section className="modal leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" onClick={(event) => event.stopPropagation()}>
+        <h3 id="leave-title">Leave match?</h3>
         <button className="button button-primary" onClick={() => setBattlePanel(null)} autoFocus>KEEP PLAYING</button>
-        <button className="button button-quiet" onClick={leaveMatch}>SAVE & EXIT TO HUB</button>
-        <button className="button button-danger" onClick={forfeitMatch}>FORFEIT & RETURN TO HUB</button>
+        <button className="button button-secondary" onClick={leaveMatch}>SAVE & EXIT</button>
+        <button className="button button-danger" onClick={forfeitMatch}>FORFEIT</button>
       </section></div>}
     </main>;
   };
 
-  const pageHeader = (title: string, subtitle: string) => <header className="page-header"><button className="back-link" onClick={() => setScreenWithNav("home")}><ArrowLeft size={17} /> BACK TO HUB</button><p className="eyebrow">{subtitle}</p><h1>{title}</h1></header>;
+  const pageHeader = (title: string, right?: ReactNode) => <header className="bar"><button className="icon-button" onClick={() => setScreenWithNav("home")} aria-label="Back to hub"><ArrowLeft size={18} /></button><h1>{title}</h1><div className="bar-right">{right ?? null}</div></header>;
 
   const collection = () => {
     const unlockedCount = getUnlockedCards(profile.level).length;
-    return <main className="shell subpage">{pageHeader("Character archive", "52 SIGNALS · FIELD DATABASE")}
-      <div className="collection-controls"><label className="search-field"><span className="sr-only">Search characters</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search roster..." /></label>
-        <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort cards"><option value="name">Name A–Z</option><option value="rank">Rank</option><option value="power">Power</option></select>
-      </div><div className="collection-meta"><span>SHOWING {filteredCards.length} / 52</span><span>{unlockedCount} / 52 UNLOCKED</span></div>
-      <div className="collection-grid">{filteredCards.map((card) => {
+    return <main className="shell collection-page">{pageHeader("Character archive", <span className="count-chip">{unlockedCount}/52</span>)}
+      <div className="collection-controls"><label className="search-field"><span className="sr-only">Search characters</span><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search roster" /></label>
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Sort cards"><option value="name">A–Z</option><option value="rank">Rank</option><option value="power">Power</option></select>
+      </div>
+      <div className="collection-grid">{filteredCards.map((card, index) => {
         const unlocked = isCardUnlocked(card, profile.level);
         const reqLevel = getCardUnlockLevel(card.rank);
         const reqTier = getTier(reqLevel);
-        return <button key={card.id} className={`collection-card ${unlocked ? "" : "is-locked"}`} onClick={() => unlocked ? setDetailCard(card) : setMessage(`Reach Level ${reqLevel} (${reqTier.name}) to unlock ${card.name}.`)}>
-          <AlienCard card={card} />
-          {unlocked
-            ? <span className="collection-open">VIEW PROFILE <ArrowRight size={13} /></span>
-            : <span className="collection-open is-lock-tag"><Lock size={12} /> UNLOCKS AT LVL {reqLevel}</span>}
+        return <button key={card.id} style={{ ["--i" as string]: Math.min(index, 11) }} className={`c-card ${unlocked ? "" : "is-locked"}`} onClick={() => unlocked ? setDetailCard(card) : setMessage(`Reach Level ${reqLevel} (${reqTier.name}) to unlock ${card.name}.`)}>
+          <IconMark card={card} />
+          <b className="c-name">{card.name}</b>
+          {unlocked ? <span className="c-rank">#{String(card.rank).padStart(2, "0")}</span> : <span className="c-rank c-lock"><Lock size={10} /> LV {reqLevel}</span>}
         </button>;
-      })}</div>
-      {filteredCards.length === 0 && <div className="empty-state">No cards match those filters.</div>}
+      })}{filteredCards.length === 0 && <div className="empty-state">No matches</div>}</div>
+      {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
       {detailCard && <CardModal card={detailCard} onClose={() => setDetailCard(null)} />}
     </main>;
   };
@@ -709,88 +690,106 @@ function App() {
     const activeTier = getTier(profile.level);
     const perSide = Math.min(26, Math.floor(activeTier.unlockedCards / 2));
     const classicDiff: Difficulty = difficulty === "extreme" || difficulty === "impossible" ? "hard" : difficulty;
-    return <main className="shell subpage fit-page">{pageHeader("Choose your battle", "OFFLINE SIMULATION")}
-      <div className="setup-layout"><section className="setup-panel"><p className="eyebrow">01 / MODE SELECT</p><h2>Pick your ruleset</h2>
-        <div className="mode-choice"><button className={mode === "classic" ? "choice-active" : ""} onClick={() => { setMode("classic"); if (difficulty === "extreme" || difficulty === "impossible") setDifficulty("hard"); }}><div className="choice-icon"><Swords /></div><b>Classic</b><span>Fast stat duels.</span><small>52 CARD DECK · 1 PLAYER VS CPU</small></button>
-          <button className={mode === "arena" ? "choice-active" : ""} onClick={() => { setMode("arena"); setDifficulty(activeTier.difficulty); }}><div className="choice-icon"><Shield /></div><b>Arena</b><span>Health, energy and abilities.</span><small>DEALT {perSide} CARD DECK · TACTICAL</small></button></div>
-        {mode === "classic" ? (
-          <>
-            <p className="eyebrow difficulty-label">02 / OPPONENT INTELLIGENCE</p>
-            <div className="difficulty-choice">{(["easy", "medium", "hard"] as Difficulty[]).map((level, index) => <button key={level} className={classicDiff === level ? "difficulty-active" : ""} onClick={() => setDifficulty(level)}><span>0{index + 1}</span><b>{level}</b><small>{level === "easy" ? "Random valid pick" : level === "medium" ? "Chooses strongest stat" : "Bounded tactical heuristic"}</small></button>)}</div>
-          </>
-        ) : (
-          <>
-            <p className="eyebrow difficulty-label">02 / ARENA RANKED · LEVEL {activeTier.level} ({activeTier.name.toUpperCase()})</p>
-            <div className="difficulty-choice difficulty-five">
-              {LEVEL_TIERS.map((tier) => {
-                const isCurrent = tier.level === activeTier.level;
-                const isCompleted = tier.level < activeTier.level;
-                const isLocked = tier.level > activeTier.level;
-                return <button
-                  key={tier.difficulty}
-                  type="button"
-                  disabled={!isCurrent}
-                  className={`${isCurrent ? "difficulty-active" : ""} ${isCompleted ? "is-completed" : ""} ${isLocked ? "is-locked" : ""}`}
-                  style={{ ["--badge-color" as string]: tier.color }}
-                  onClick={() => setDifficulty(tier.difficulty)}
-                >
-                  <span className="diff-tag">{isCurrent ? `LVL ${tier.level} ACTIVE` : isCompleted ? "CLEARED" : `LOCKED · LVL ${tier.level}`}</span>
-                  <b>{tier.difficultyLabel}</b>
-                  <small>{Math.round(tier.cpuBestShare * 100)}% CPU best · {tier.powerTitle}</small>
-                </button>;
-              })}
-            </div>
-            <p className="setup-note"><strong>{activeTier.name}:</strong> {activeTier.summary}.</p>
-            {activeTier.level < 5 && <p className="setup-note"><strong>Next unlock · Level {activeTier.level + 1}:</strong> {getNewlyUnlockedCards(activeTier.level + 1).map((card) => card.name).join(", ")}.</p>}
-            <p className="setup-note">Arena matches end after {ARENA_MAX_ROUNDS} rounds: more health wins, then more cards.</p>
-          </>
-        )}
-        <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> {mode === "arena" && activeTier.masterControlUnlocked ? "MASTER CONTROL DRAFT (PICK 3)" : "START MATCH"} <ArrowRight size={17} /></button>
-      </section><aside className="setup-side"><div className="setup-visual"><div className="setup-core"><img className="setup-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div><span>{mode === "arena" ? `${activeTier.name.toUpperCase()} · ${activeTier.badgeLabel}` : "READY TO DEPLOY"}</span></div><h3>Field briefing</h3><p>Choose a stat and compare the active cards. The winner claims both cards and anything in the pot.</p>{mode === "arena" ? <ul><li>Higher stat value wins; lower rank wins.</li><li>Level {activeTier.level} starts with {activeTier.startingEnergy} energy in Arena.</li><li>{activeTier.guardUnlocked ? "Damage Guard (-5) active." : "Guard unlocks at Level 2."} {activeTier.boostUnlocked ? "+12 Boost active." : "Boost unlocks at Level 3."}</li><li>{activeTier.scanUnlocked ? "Omnitrix Scan (1/match) active." : "Omnitrix Scan unlocks at Level 4."}</li></ul> : <ul><li>Higher stat value wins.</li><li>Lower rank value wins.</li><li>Ties grow the pot; first to collect all wins.</li><li>Match ends as a draw after 500 rounds.</li></ul>}</aside></div>
+    const shownTier = LEVEL_TIERS.find((tier) => tier.level === (previewTier ?? activeTier.level)) ?? activeTier;
+    const classicLevels: Difficulty[] = ["easy", "medium", "hard"];
+    const classicNote = (level: Difficulty) => level === "easy" ? "Random valid pick" : level === "medium" ? "Picks its strongest stat" : "Tactical heuristic";
+    const nextCards = activeTier.level < 5 ? getNewlyUnlockedCards(activeTier.level + 1) : [];
+    return <main className="shell setup-page">{pageHeader("Choose your battle")}
+      <div className="setup-col">
+        <section className="mode-seg" aria-label="Game mode">
+          <button className={mode === "classic" ? "is-active" : ""} onClick={() => { setMode("classic"); if (difficulty === "extreme" || difficulty === "impossible") setDifficulty("hard"); }}><span className="seg-icon"><Swords /></span><b>Classic</b><small>52 cards · vs CPU</small></button>
+          <button className={mode === "arena" ? "is-active" : ""} onClick={() => { setMode("arena"); setDifficulty(activeTier.difficulty); setPreviewTier(null); }}><span className="seg-icon"><Shield /></span><b>Arena</b><small>{perSide} cards · abilities</small></button>
+        </section>
+        {mode === "classic" ? <>
+          <section className="ladder ladder-3" aria-label="Opponent intelligence">{classicLevels.map((level, index) => <button key={level} className={`rung ${classicDiff === level ? "is-current" : ""}`} onClick={() => setDifficulty(level)}><span className="rung-num">{index + 1}</span></button>)}</section>
+          <p className="tier-line"><b>{classicDiff}</b><span>{classicNote(classicDiff)}</span></p>
+        </> : <>
+          <section className="ladder" aria-label="Arena rank">{LEVEL_TIERS.map((tier) => {
+            const isCurrent = tier.level === activeTier.level;
+            const isCompleted = tier.level < activeTier.level;
+            const isLocked = tier.level > activeTier.level;
+            return <button key={tier.difficulty} type="button" className={`rung ${isCurrent ? "is-current" : ""} ${isCompleted ? "is-done" : ""} ${isLocked ? "is-locked" : ""} ${shownTier.level === tier.level ? "is-shown" : ""}`} style={{ ["--badge-color" as string]: tier.color }} aria-label={`${tier.difficultyLabel}${isLocked ? ", locked" : ""}`}
+              onClick={() => { if (isCurrent) { setDifficulty(tier.difficulty); setPreviewTier(null); } else setPreviewTier(tier.level); }}>
+              <span className="rung-num">{isLocked ? <Lock size={14} /> : isCompleted ? <Check size={16} /> : tier.level}</span>
+            </button>;
+          })}</section>
+          <p className="tier-line"><b>{shownTier.difficultyLabel}</b><span>{Math.round(shownTier.cpuBestShare * 100)}% CPU best · {shownTier.powerTitle}</span></p>
+        </>}
+      </div>
+      <div className="setup-col">
+        <section className="loadout" style={{ ["--badge-color" as string]: activeTier.color }}>
+          {mode === "arena" ? <>
+            <div className="loadout-head"><span className="hud-badge"><Shield size={16} /></span><b>{activeTier.name}</b><em>LVL {activeTier.level}</em><strong>{activeTier.unlockedCards}<small> / 52</small></strong></div>
+            <div className="hud-meter-track"><i style={{ width: `${Math.round((activeTier.unlockedCards / 52) * 100)}%` }} /></div>
+            <ul className="hud-chips" aria-label="Loadout">
+              <li className="is-on">CPU {Math.round(activeTier.cpuBestShare * 100)}%</li>
+              <li className="is-on">Hints</li>
+              <li className={activeTier.guardUnlocked ? "is-on" : ""}>{!activeTier.guardUnlocked && <Lock size={10} />}Guard</li>
+              <li className={activeTier.boostUnlocked ? "is-on" : ""}>{!activeTier.boostUnlocked && <Lock size={10} />}Boost</li>
+              <li className={activeTier.scanUnlocked ? "is-on" : ""}>{!activeTier.scanUnlocked && <Lock size={10} />}Scan</li>
+            </ul>
+          </> : <>
+            <div className="loadout-head"><span className="hud-badge"><Swords size={16} /></span><b>Classic war</b><strong>52<small> cards</small></strong></div>
+            <ul className="hud-chips"><li className="is-on">You vs CPU</li><li className="is-on">Higher wins</li><li className="is-on">Ties fill the pot</li></ul>
+          </>}
+        </section>
+        {mode === "arena" && nextCards.length > 0 && <p className="next-line"><Sparkles size={14} /><b>LV {activeTier.level + 1}</b><span>{nextCards.map((card) => card.name).join(" · ")}</span></p>}
+        <div className="medal-stage" aria-hidden="true"><div className="medal" style={{ ["--badge-color" as string]: activeTier.color, ["--badge-glow" as string]: activeTier.glow }}><span className="medal-ring" />{mode === "arena" ? <Crown size={44} /> : <Swords size={44} />}<b>{mode === "arena" ? `LV ${activeTier.level}` : "CLASSIC"}</b></div></div>
+        <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> {mode === "arena" && activeTier.masterControlUnlocked ? "MASTER DRAFT · PICK 3" : "START MATCH"} <ArrowRight size={17} /></button>
+      </div>
     </main>;
   };
 
   const copyBackup = () => {
     const code = makeBackupCode(profile);
     setBackupText(code);
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => setBackupNote("Backup code copied. Keep it somewhere safe."), () => setBackupNote("Copy it from the box below."));
-    else setBackupNote("Copy it from the box below.");
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => setBackupNote("Backup code copied"), () => setBackupNote("Copy it from the box"));
+    else setBackupNote("Copy it from the box");
   };
   const restoreBackup = () => {
     const restored = parseBackupCode(backupText);
-    if (!restored) { setBackupNote("That backup code is not valid."); return; }
+    if (!restored) { setBackupNote("Invalid backup code"); return; }
     if (!window.confirm(`Replace the progress on this device with the backup (${restored.xp} XP, Level ${restored.level})?`)) return;
     lastLevel.current = restored.level;
     setProfile(restored);
-    setBackupNote(`Progress restored: Level ${restored.level}, ${restored.xp} XP.`);
+    setBackupNote(`Restored: Level ${restored.level} · ${restored.xp} XP`);
   };
-  const settingsPage = () => <main className="shell subpage fit-page">{pageHeader("Settings", "ACCESSIBILITY · LOCAL PREFERENCES")}
-    <div className="settings-panel">
-      <div className="setting-row"><div><b>Sound effects</b><small>Original synthesized interface tones</small></div><button className={`switch ${settings.sound ? "switch-on" : ""}`} role="switch" aria-checked={settings.sound} onClick={() => setSettings((current) => ({ ...current, sound: !current.sound }))}><span /></button></div>
-      <div className="setting-row setting-row-volume"><div><b>Effects volume</b><small>Use Test Sound to confirm your device audio is working</small></div><div className="sound-controls"><label className="volume-control"><VolumeX size={15} /><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><Volume2 size={16} /><span>{settings.volume}%</span></label><button className="button button-secondary sound-test" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST SOUND</button></div></div>
-      <div className="setting-row"><div><b>Commentary</b><small>Spoken play-by-play · needs Sound effects</small></div><button className={`switch ${settings.commentary ? "switch-on" : ""}`} role="switch" aria-checked={settings.commentary} onClick={() => setSettings((current) => ({ ...current, commentary: !current.commentary }))}><span /></button></div>
-      <div className="setting-row"><div><b>Round pause</b><small>How many seconds both cards stay on screen after each round</small></div><label className="volume-control"><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><span>{settings.roundPause}s</span></label></div>
-      <div className="setting-row"><div><b>Reduced motion</b><small>Reduce animation and background movement</small></div><button className={`switch ${settings.reducedMotion ? "switch-on" : ""}`} role="switch" aria-checked={settings.reducedMotion} onClick={() => setSettings((current) => ({ ...current, reducedMotion: !current.reducedMotion }))}><span /></button></div>
-      <div className="setting-row"><div><b>Replay tutorial</b><small>Review the rules and battle flow</small></div><button className="button button-secondary" onClick={startTutorial}>OPEN TUTORIAL</button></div>
-      <div className="setting-row"><div><b>Install app</b><small>{install.installed ? "Alien Arena is installed on this device" : install.canInstall ? "One-tap launch from your home screen, full screen, works offline" : "In your browser menu choose Install app or Add to Home screen"}</small></div>{install.installed ? <span className="status-pill">INSTALLED</span> : install.canInstall ? <button className="button button-secondary" onClick={() => { void install.install(); }}>INSTALL APP</button> : <span className="status-pill">BROWSER MENU</span>}</div>
-      <div className="setting-row"><div><b>Connection</b><small>Offline game ready · Online server is not configured in this build</small></div><span className="status-pill">LOCAL</span></div>
-      <div className="setting-row setting-row-backup"><div><b>Backup progress</b><small>Level, XP and stats live only on this device. Copy a code to keep or move them.</small></div><div className="backup-box"><textarea value={backupText} onChange={(event) => { setBackupText(event.target.value); setBackupNote(""); }} placeholder="Backup code appears here. Paste a code to restore." rows={2} spellCheck={false} aria-label="Backup code" /><div className="backup-actions"><button type="button" className="button button-secondary" onClick={copyBackup}>COPY CODE</button><button type="button" className="button button-secondary" onClick={restoreBackup} disabled={!backupText.trim()}>RESTORE</button></div>{backupNote && <small role="status">{backupNote}</small>}</div></div>
-      <div className="setting-row"><div><b>Privacy</b><small>Profile, saves, and settings remain in this browser.</small></div><span className="status-pill">DEVICE ONLY</span></div>
-    </div><p className="version-note">ALIEN ARENA · BUILD 0.1.0 · This independent fan concept is not affiliated with any rights holder.</p>
-  </main>;
+  const settingsPage = () => {
+    const toggle = (key: "sound" | "commentary" | "reducedMotion") => setSettings((current) => ({ ...current, [key]: !current[key] }));
+    return <main className="shell settings-page">{pageHeader("Settings")}
+      <div className="settings-list">
+        <div className="s-row"><span className="s-ico"><Volume2 size={17} /></span><b>Sound effects</b><Switch on={settings.sound} onClick={() => toggle("sound")} label="Sound effects" /></div>
+        <div className="s-row"><span className="s-ico"><Mic size={17} /></span><b>Commentary</b><Switch on={settings.commentary} onClick={() => toggle("commentary")} label="Commentary" /></div>
+        <div className="s-row"><span className="s-ico"><Activity size={17} /></span><b>Reduced motion</b><Switch on={settings.reducedMotion} onClick={() => toggle("reducedMotion")} label="Reduced motion" /></div>
+        <div className="s-row s-slider"><span className="s-ico"><Gauge size={17} /></span><b>Volume</b><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><em>{settings.volume}%</em><button className="mini-btn" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST</button></div>
+        <div className="s-row s-slider"><span className="s-ico"><Timer size={17} /></span><b>Round pause</b><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><em>{settings.roundPause}s</em></div>
+        <div className="s-row"><span className="s-ico"><BookOpen size={17} /></span><b>Tutorial</b><button className="mini-btn" onClick={startTutorial}>OPEN</button></div>
+        <div className="s-row"><span className="s-ico"><Download size={17} /></span><b>Install app</b>{install.installed ? <span className="status-pill">INSTALLED</span> : install.canInstall ? <button className="mini-btn" onClick={() => { void install.install(); }}>INSTALL</button> : <span className="status-pill">BROWSER MENU</span>}</div>
+        <div className="s-row"><span className="s-ico"><Wifi size={17} /></span><b>Connection</b><span className="status-pill">LOCAL</span></div>
+        <div className="s-row"><span className="s-ico"><ShieldCheck size={17} /></span><b>Privacy</b><span className="status-pill">DEVICE ONLY</span></div>
+        <div className="s-row s-backup"><span className="s-ico"><Save size={17} /></span><b>Backup progress</b><button type="button" className="mini-btn" onClick={copyBackup}>COPY</button><button type="button" className="mini-btn" onClick={restoreBackup} disabled={!backupText.trim()}>RESTORE</button>
+          <textarea value={backupText} onChange={(event) => { setBackupText(event.target.value); setBackupNote(""); }} placeholder="Backup code appears here. Paste to restore." rows={2} spellCheck={false} aria-label="Backup code" />
+          {backupNote && <small role="status">{backupNote}</small>}</div>
+      </div>
+      <p className="version-note">ALIEN ARENA · V0.1.0 · INDEPENDENT FAN CONCEPT</p>
+    </main>;
+  };
 
   const onlinePage = () => <OnlineDuel onBack={() => setScreenWithNav("home")} roundPause={settings.roundPause} sound={settings.sound} volume={settings.volume} />;
 
   const tutorial = () => {
     const steps = [
-      { title: "Meet your roster", text: "Every card has a unique rank, six battle stats, and an Arena ability. Tap any card in the archive to inspect its full profile.", icon: <Grid2X2 /> },
-      { title: "Choose your stat", text: "On your turn, choose one of seven values. Higher wins for the six stats; lower rank wins when you choose Rank.", icon: <Gamepad2 /> },
-      { title: "Reveal the battle", text: "Both cards are revealed together. The winner claims both cards plus any cards waiting in the pot.", icon: <Sparkles /> },
-      { title: "Ties and the pot", text: "Tied values add both cards to the pot. The next winner collects the entire stack. Classic stops at 500 rounds; Arena ends at round 50 and more health wins.", icon: <Layers3 /> },
-      { title: "Two ways to fight", text: "Classic is a simple 52-card war. Arena deals you 26 cards by difficulty, with 100 health, energy, and abilities.", icon: <Shield /> },
+      { title: "Meet your roster", text: "52 cards. Each has 7 stats.", icon: <Grid2X2 /> },
+      { title: "Pick a stat", text: "Higher wins. Rank: lower wins.", icon: <Gamepad2 /> },
+      { title: "Reveal", text: "Winner takes both cards.", icon: <Sparkles /> },
+      { title: "Ties fill the pot", text: "Next winner takes the stack.", icon: <Layers3 /> },
+      { title: "Two ways to fight", text: "Classic war or Arena battles.", icon: <Shield /> },
     ];
     const step = steps[tutorialStep];
-    return <main className="shell tutorial-shell"><button className="back-link" onClick={finishTutorial}><ArrowLeft size={17} /> EXIT TUTORIAL</button><div className="tutorial-card"><span className="tutorial-index">FIELD GUIDE · 0{tutorialStep + 1} / 0{steps.length}</span><div className="tutorial-icon">{step.icon}</div><h1>{step.title}</h1><p>{step.text}</p><div className="tutorial-dots">{steps.map((_, index) => <i key={index} className={index === tutorialStep ? "dot-active" : ""} />)}</div><div className="tutorial-actions"><button className="button button-quiet" onClick={() => tutorialStep === 0 ? finishTutorial() : setTutorialStep((value) => value - 1)}><ArrowLeft size={15} /> BACK</button><button className="button button-secondary" onClick={finishTutorial}>SKIP</button><button className="button button-primary" onClick={() => tutorialStep === steps.length - 1 ? finishTutorial() : setTutorialStep((value) => value + 1)}>{tutorialStep === steps.length - 1 ? "FINISH" : "NEXT"} <ArrowRight size={15} /></button></div></div></main>;
+    return <main className="shell tutorial-shell"><button className="back-link" onClick={finishTutorial}><ArrowLeft size={17} /> EXIT</button>
+      <div className="tutorial-card" key={tutorialStep}><span className="tutorial-index">{tutorialStep + 1} / {steps.length}</span><div className="tutorial-icon">{step.icon}</div><h1>{step.title}</h1><p>{step.text}</p><div className="tutorial-dots">{steps.map((_, index) => <i key={index} className={index === tutorialStep ? "dot-active" : ""} />)}</div></div>
+      <div className="tutorial-actions"><button className="button button-quiet" onClick={() => tutorialStep === 0 ? finishTutorial() : setTutorialStep((value) => value - 1)}><ArrowLeft size={15} /> BACK</button><button className="button button-secondary" onClick={finishTutorial}>SKIP</button><button className="button button-primary" onClick={() => tutorialStep === steps.length - 1 ? finishTutorial() : setTutorialStep((value) => value + 1)}>{tutorialStep === steps.length - 1 ? "FINISH" : "NEXT"} <ArrowRight size={15} /></button></div>
+    </main>;
   };
 
   const results = () => {
@@ -801,28 +800,31 @@ function App() {
     const tier = getTier(profile.level);
     const progress = getXpProgress(profile.xp);
     return <main className={`shell result-shell ${won ? "victory-shell" : ""}`} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
-      {won && <div className="victory-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <span key={i} style={{ ["--i" as string]: i }} />)}</div>}
-      <div className={`result-emblem ${won ? "victory-emblem" : ""}`}>
-        <img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} />
-        {won && <span className="victory-trophy" aria-hidden="true"><Trophy size={22} /></span>}
+      {won && <div className="victory-burst" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <span key={i} style={{ ["--i" as string]: i }} />)}</div>}
+      <div className="result-col result-top">
+        <div className={`result-emblem ${won ? "victory-emblem" : ""}`}>
+          <img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} />
+          {won && <span className="victory-trophy" aria-hidden="true"><Trophy size={22} /></span>}
+        </div>
+        <p className="eyebrow">{game?.mode.toUpperCase()} · {won ? "CHAMPION" : "COMPLETE"}</p>
+        <h1>{won ? "Victory Achieved" : draw ? "Stalemate" : "Defeated"}</h1>
+        <p className="result-subtitle">{won ? "Total tactical dominance." : draw ? "No victor this time." : "Recalibrate and return."}</p>
       </div>
-      <p className="eyebrow">{won ? `${game?.mode.toUpperCase()} CHAMPION · MATCH COMPLETE` : `MATCH COMPLETE · ${game?.mode.toUpperCase()}`}</p>
-      <h1>{won ? "Victory Achieved" : draw ? "Stalemate." : "Defeated."}</h1>
-      <p className="result-subtitle">{won ? "Total tactical dominance. The arena remembers your name." : draw ? "No victor this time. The signal fades." : "Every loss is data. Recalibrate and return."}</p>
-      {game?.mode === "arena" && !progress.isMax && <p className="result-subtitle">{progress.target - progress.current} XP to Level {tier.level + 1} · about {Math.ceil((progress.target - progress.current) / 50)} more {Math.ceil((progress.target - progress.current) / 50) === 1 ? "win" : "wins"}.</p>}
-      {won && <div className="victory-banner">
-        <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> {game && game.mode === "arena" ? "+50 XP REWARD" : "PRACTICE · NO XP"}</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} WIN STREAK</span></div>
-        <div className="victory-xp"><div className="victory-xp-meta"><span>LEVEL {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? `MAX RANK · ${profile.xp} XP` : `${progress.current} / ${progress.target} XP`}</small></div><div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div></div>
-      </div>}
-      <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>DURATION</span><b>{duration}</b></div><div><span>CARDS HELD</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP EARNED</span><b>+{game ? matchXp(won ? "player" : draw ? "draw" : "opponent", game.mode) : 0}</b></div><div><span>WIN STREAK</span><b>{profile.streak}</b></div></div>
-      <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>RETURN TO HUB <ArrowRight size={15} /></button></div>
-      <details className="result-details"><summary>Match details <ChevronDown size={14} /></summary>{game?.log.slice(0, 12).map((line, index) => <p key={index}>{line}</p>)}</details>
+      <div className="result-col result-bottom">
+        <div className="victory-banner">
+          <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> {game && game.mode === "arena" ? `+${matchXp(won ? "player" : draw ? "draw" : "opponent", "arena")} XP` : "PRACTICE"}</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} STREAK</span></div>
+          <div className="victory-xp"><div className="victory-xp-meta"><span>LV {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? "MAX RANK" : `${progress.current} / ${progress.target} XP`}</small></div><div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div></div>
+        </div>
+        <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>TIME</span><b>{duration}</b></div><div><span>CARDS</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP</span><b>+{game ? matchXp(won ? "player" : draw ? "draw" : "opponent", game.mode) : 0}</b></div><div><span>STREAK</span><b>{profile.streak}</b></div></div>
+        <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>HUB <ArrowRight size={15} /></button></div>
+      </div>
     </main>;
   };
 
   if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
   return <div className="app-root">
+    <Ambient />
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
     {screen === "battle" && battle()}
@@ -832,23 +834,17 @@ function App() {
     {screen === "tutorial" && tutorial()}
     {screen === "results" && results()}
     {roadmapOpen && <div className="modal-shade" role="presentation" onClick={() => setRoadmapOpen(false)}>
-      <section className="modal history-modal roadmap-modal" role="dialog" aria-modal="true" aria-labelledby="roadmap-title" onClick={(event) => event.stopPropagation()}>
-        <div className="panel-heading">
-          <div className="history-title-group"><span className="history-title-icon"><Crown size={15} /></span><div><h3 id="roadmap-title">Operative Rank Roadmap</h3><small>CURRENT XP: {profile.xp} · LEVEL {profile.level}</small></div></div>
-          <button className="icon-button modal-close" onClick={() => setRoadmapOpen(false)} aria-label="Close roadmap" autoFocus><X size={16} /></button>
-        </div>
+      <section className="modal sheet roadmap-modal" role="dialog" aria-modal="true" aria-labelledby="roadmap-title" onClick={(event) => event.stopPropagation()}>
+        <div className="sheet-head"><span className="sheet-icon"><Crown size={16} /></span><h3 id="roadmap-title">Rank roadmap</h3><span className="sheet-meta">{profile.xp} XP</span><button className="icon-button modal-close" onClick={() => setRoadmapOpen(false)} aria-label="Close roadmap" autoFocus><X size={16} /></button></div>
         <div className="roadmap-list">
           {LEVEL_TIERS.map((tier) => {
             const reached = profile.level >= tier.level;
             const current = profile.level === tier.level;
             const replay = reached && tier.level > 1;
             return <div key={tier.level} className={`roadmap-tier ${current ? "is-current" : reached ? "is-reached" : "is-locked"} ${replay ? "is-replay" : ""}`.trim()} {...(replay ? { role: "button", tabIndex: 0, title: "Replay rank-up", onClick: () => setRankUpTier(tier), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setRankUpTier(tier); } } } : {})} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
-              <div className="roadmap-badge"><Crown size={15} /><span>L{tier.level}</span></div>
-              <div className="roadmap-copy">
-                <div className="roadmap-head"><b>{tier.name}</b><small>{tier.minXp}+ XP · {tier.badgeLabel}</small></div>
-                <p>{tier.summary}</p>
-              </div>
-              <span className="roadmap-status">{current ? "ACTIVE" : reached ? "UNLOCKED" : "LOCKED"}</span>
+              <div className="roadmap-badge"><Crown size={14} /><span>L{tier.level}</span></div>
+              <div className="roadmap-copy"><b>{tier.name}</b><small>{tier.minXp}+ XP · {tier.unlockedCards} cards · {tier.difficultyLabel}</small></div>
+              <span className="roadmap-status">{current ? "ACTIVE" : reached ? <Check size={16} /> : <Lock size={14} />}</span>
             </div>;
           })}
         </div>
@@ -856,17 +852,16 @@ function App() {
     </div>}
 
     {rankUpTier && <div className="modal-shade" role="presentation" onClick={() => setRankUpTier(null)}>
-      <section className="modal history-modal rankup-modal" role="dialog" aria-modal="true" aria-labelledby="rankup-title" style={{ ["--badge-color" as string]: rankUpTier.color, ["--badge-glow" as string]: rankUpTier.glow }} onClick={(event) => event.stopPropagation()}>
-        <div className="rankup-badge"><Crown size={28} /></div>
-        <p className="eyebrow">RANK UP · {rankUpTier.badgeLabel}</p>
-        <h2 id="rankup-title">Level {rankUpTier.level}: {rankUpTier.name}</h2>
-        <p className="rankup-power">{rankUpTier.powerTitle} &amp; {rankUpTier.difficultyLabel} Mode Unlocked!</p>
+      <section className="modal rankup-modal" role="dialog" aria-modal="true" aria-labelledby="rankup-title" style={{ ["--badge-color" as string]: rankUpTier.color, ["--badge-glow" as string]: rankUpTier.glow }} onClick={(event) => event.stopPropagation()}>
+        <div className="rankup-badge"><Crown size={30} /></div>
+        <p className="eyebrow">RANK UP</p>
+        <h2 id="rankup-title">Level {rankUpTier.level} · {rankUpTier.name}</h2>
+        <p className="rankup-power">{rankUpTier.difficultyLabel} mode unlocked</p>
         {getNewlyUnlockedCards(rankUpTier.level).length > 0 && <div className="rankup-cards">
           {getNewlyUnlockedCards(rankUpTier.level).map((card) => (
             <div key={card.id} className="rankup-card">
               <IconMark card={card} />
               <b>{card.name}</b>
-              <small>#{String(card.rank).padStart(2, "0")}</small>
             </div>
           ))}
         </div>}
@@ -875,12 +870,8 @@ function App() {
     </div>}
 
     {draftOpen && <div className="modal-shade" role="presentation" onClick={() => setDraftOpen(false)}>
-      <section className="modal history-modal draft-modal" role="dialog" aria-modal="true" aria-labelledby="draft-title" onClick={(event) => event.stopPropagation()}>
-        <div className="panel-heading">
-          <div className="history-title-group"><span className="history-title-icon"><Sparkles size={15} /></span><div><h3 id="draft-title">Master Control Draft</h3><small>PICK {draftPicks.length} / 3 CARDS FOR YOUR DECK</small></div></div>
-          <button className="icon-button modal-close" onClick={() => setDraftOpen(false)} aria-label="Close draft"><X size={16} /></button>
-        </div>
-        <p className="draft-note">Choose any 3 characters from all 52 to guarantee in your starting hand. The CPU gets 90% of the best remaining 49 cards.</p>
+      <section className="modal sheet draft-modal" role="dialog" aria-modal="true" aria-labelledby="draft-title" onClick={(event) => event.stopPropagation()}>
+        <div className="sheet-head"><span className="sheet-icon"><Sparkles size={16} /></span><h3 id="draft-title">Pick 3 cards</h3><span className="sheet-meta">{draftPicks.length} / 3</span><button className="icon-button modal-close" onClick={() => setDraftOpen(false)} aria-label="Close draft"><X size={16} /></button></div>
         <div className="draft-grid">
           {[...cards].sort((a, b) => a.rank - b.rank).map((card) => {
             const picked = draftPicks.includes(card.id);
@@ -892,14 +883,13 @@ function App() {
             >
               <IconMark card={card} />
               <b>{card.name}</b>
-              <small>#{String(card.rank).padStart(2, "0")}</small>
               {picked && <span className="draft-check"><Check size={12} /></span>}
             </button>;
           })}
         </div>
         <div className="draft-actions">
           <button type="button" className="button button-secondary" onClick={() => setDraftPicks([...cards].sort((a, b) => a.rank - b.rank).slice(0, 3).map((c) => c.id))}>TOP 3</button>
-          <button type="button" className="button button-primary" disabled={draftPicks.length !== 3} onClick={() => startGame(false, draftPicks)}>DEPLOY WITH {draftPicks.length}/3</button>
+          <button type="button" className="button button-primary" disabled={draftPicks.length !== 3} onClick={() => startGame(false, draftPicks)}>DEPLOY</button>
         </div>
       </section>
     </div>}

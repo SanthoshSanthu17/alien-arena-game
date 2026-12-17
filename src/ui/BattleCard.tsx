@@ -31,7 +31,6 @@ export function BattleCard({ card, side, onPick, pickable = false, focusStat = n
       <span className="bc-rank">Rank #{String(card.rank).padStart(2, "0")}</span>
       <h2 className="bc-name">{card.name}</h2>
     </header>
-    <p className="bc-desc">{card.description}</p>
     <div className={`bc-stats ${onPick ? (pickable ? "is-pickable" : "is-locked") : ""} ${odds ? "has-odds" : ""}`.trim()} role="group" aria-label={`${card.name} stats`}>
       {stats.map((stat) => {
         const focused = focusStat === stat;

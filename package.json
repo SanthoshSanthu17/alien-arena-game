@@ -14,8 +14,8 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource/orbitron": "5.2.8",
-    "@fontsource/rajdhani": "5.2.7",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/oxanium": "^5.3.1",
     "@vitejs/plugin-react": "4.7.0",
     "lucide-react": "0.468.0",
     "react": "19.1.0",
