@@ -51,8 +51,8 @@ export function BattleCard({ card, side, onPick, pickable = false, focusStat = n
   </article>;
 }
 
-// Shows your card at full size. Once a round is revealed the rival card appears at the same size: phones switch between the
-// two with the tabs or a swipe, wide screens show them side by side.
+// Your card and the rival card live in the same frame. The tabs are always there: before the reveal the rival card is face down,
+// after it the stage switches to the rival card on its own. Switching (tabs or swipe) cross-fades the two cards.
 export function DuelStage({ mine, rival, revealed, caption }: { mine: ReactNode; rival: ReactNode | null; revealed: boolean; caption: string }) {
   const [view, setView] = useState<"mine" | "rival">("mine");
   const hasRival = revealed && rival !== null;
@@ -61,24 +61,32 @@ export function DuelStage({ mine, rival, revealed, caption }: { mine: ReactNode;
   const onTouchEnd = (event: React.TouchEvent) => {
     const start = touch.current;
     touch.current = null;
-    if (!start || !hasRival) return;
+    if (!start) return;
     const end = event.changedTouches[0];
     const dx = end.clientX - start.x;
     const dy = end.clientY - start.y;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setView(dx < 0 ? "rival" : "mine");
   };
   return <div className="duel-stage" data-view={view} data-revealed={hasRival}>
-    {hasRival
-      ? <div className="duel-tabs" role="tablist" aria-label="Choose which card to view">
-        <button type="button" role="tab" aria-selected={view === "mine"} onClick={() => setView("mine")}>YOUR CARD</button>
-        <button type="button" role="tab" aria-selected={view === "rival"} onClick={() => setView("rival")}>RIVAL CARD</button>
-      </div>
-      : <p className="duel-caption">{caption}</p>}
+    <div className="duel-tabs" role="tablist" aria-label="Choose which card to view">
+      <button type="button" role="tab" aria-selected={view === "mine"} onClick={() => setView("mine")}>YOUR CARD</button>
+      <button type="button" role="tab" aria-selected={view === "rival"} onClick={() => setView("rival")}>RIVAL CARD</button>
+    </div>
+    <p className="duel-caption">{caption}</p>
     <div className="duel-cards" onTouchStart={(event) => { const point = event.touches[0]; touch.current = { x: point.clientX, y: point.clientY }; }} onTouchEnd={onTouchEnd}>
-      <div className="duel-slot slot-mine">{mine}</div>
-      {hasRival && <div className="duel-slot slot-rival">{rival}</div>}
+      <div className="duel-slot slot-mine" aria-hidden={view !== "mine"}>{mine}</div>
+      <div className="duel-slot slot-rival" aria-hidden={view !== "rival"}>{hasRival ? rival : <RivalBack />}</div>
     </div>
   </div>;
+}
+
+// Face-down rival card shown until the round is revealed.
+function RivalBack() {
+  return <article className="battle-card battle-card-back">
+    <div className="back-plate"><img src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div>
+    <b className="back-title">RIVAL CARD</b>
+    <small className="back-note">Revealed after your pick</small>
+  </article>;
 }
 
 export function EnergyPips({ value, max = 5 }: { value: number; max?: number }) {

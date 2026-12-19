@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Activity, ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, Crown, Download, Eye, Flame, Gamepad2, Gauge, Grid2X2, Heart, Layers3, Lock, Mic, Play,
-  RotateCcw, Save, Settings2, Shield, ShieldCheck, Sparkles, Swords, Timer, Trophy, Volume2, Wifi, X,
+  ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, CircleHelp, Crown, Download, Eye, Flame, Gamepad2, Gauge, Grid2X2, Heart, Layers3, Lock, Mic, Play,
+  History as HistoryIcon, RotateCcw, Save, Settings2, Shield, ShieldCheck, Sparkles, Swords, Timer, Trophy, Volume2, Wifi, X,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
 import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
 import { IconMark } from "./CardArt";
-import { Ambient } from "./Ambient";
-import { HudHeader, LogoStage } from "./HudHeader";
-import { useParallax } from "./useParallax";
+import { getArtworkUrl } from "../data/artwork";
+import { HudHeader } from "./HudHeader";
 import { say, setEnabled, setVoiceVolume, stop, type Priority } from "./commentary";
 import { abilityArmedLine, hintLine, introLine, lowEnergyLine, matchEndLine, promptLine, roundLine } from "./narration";
 import { OnlineDuel } from "./OnlineDuel";
@@ -29,7 +28,7 @@ import { clearGame, loadGame, saveGame } from "../game/storage";
 
 type Screen = "home" | "play" | "battle" | "collection" | "online" | "settings" | "results" | "tutorial";
 type Profile = { xp: number; level: number; wins: number; losses: number; draws: number; streak: number; lastReward: string; history: string[] };
-type Settings = { reducedMotion: boolean; sound: boolean; commentary: boolean; volume: number; roundPause: number };
+type Settings = { sound: boolean; commentary: boolean; volume: number; roundPause: number };
 const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0, streak: 0, lastReward: "", history: [] };
 const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
@@ -75,8 +74,8 @@ function readProfile(): Profile {
   } catch { return DEFAULT_PROFILE; }
 }
 function readSettings(): Settings {
-  try { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
-  catch { return { reducedMotion: false, sound: true, commentary: true, volume: 35, roundPause: 4 }; }
+  try { return { sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
+  catch { return { sound: true, commentary: true, volume: 35, roundPause: 4 }; }
 }
 // Collection tile. Battles use BattleCard instead.
 function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
@@ -136,7 +135,6 @@ function App() {
   const [draftPicks, setDraftPicks] = useState<string[]>([]);
   const [battlePanel, setBattlePanel] = useState<"log" | "leave" | null>(null);
   const [previewTier, setPreviewTier] = useState<number | null>(null);
-  useParallax(!settings.reducedMotion);
   const processedResult = useRef<string | null>(null);
   // The timer that ends the post-round reveal. Only one runs at a time.
   const hideTimer = useRef<number | null>(null);
@@ -524,35 +522,51 @@ function App() {
     const unlockedCount = getUnlockedCards(profile.level).length;
     const claimedToday = profile.lastReward === new Date().toISOString().slice(0, 10);
     const gamesPlayed = profile.wins + profile.losses + profile.draws;
+    const art = (name: string) => { const card = cards.find((item) => item.name === name); return card ? getArtworkUrl(card) : null; };
+    // Alien shadows for the hero: dark silhouettes with a coloured rim light, tallest in the middle.
+    const shades = [
+      { name: "Ripjaws", glow: "#3aa0ff" }, { name: "Heatblast", glow: "#ff7a1a" }, { name: "Four Arms", glow: "#ff3b4a" },
+      { name: "Diamondhead", glow: "#34e0a0" }, { name: "XLR8", glow: "#9b73ff" },
+    ].map((shade) => ({ ...shade, src: art(shade.name) })).filter((shade) => shade.src);
+    const posters = [
+      { key: "ai", title: "Play vs AI", sub: "Classic duel", icon: <Swords size={16} />, art: art("Heatblast"), go: () => { setMode("classic"); setScreenWithNav("play"); } },
+      { key: "arena", title: "Play Arena", sub: "Ranked run", icon: <Layers3 size={16} />, art: art("Diamondhead"), go: () => { setMode("arena"); setScreenWithNav("play"); } },
+      { key: "online", title: "Online duel", sub: "Private room", icon: <AudioLines size={16} />, art: art("XLR8"), go: () => setScreenWithNav("online") },
+      { key: "archive", title: "Collection", sub: `${unlockedCount} / 52`, icon: <Grid2X2 size={16} />, art: art("Four Arms"), go: () => setScreenWithNav("collection") },
+    ];
     return <main className="shell home-shell">
-      <HudHeader status={offlineReady ? "OFFLINE READY" : "ONLINE"} historyCount={profile.history.length} giftReady={!claimedToday} onHistory={() => setHistoryOpen(true)} onSettings={() => setScreenWithNav("settings")} onHelp={startTutorial} onGift={claimDaily} />
+      <HudHeader rankName={tier.name} level={tier.level} xpLabel={progress.isMax ? "MAX RANK" : `${progress.current} / ${progress.target} XP`} xpPercent={progress.percent} color={tier.color} giftReady={!claimedToday}
+        onRank={() => setRoadmapOpen(true)} onGift={claimDaily} />
       <section className="hero">
-        <LogoStage onLogo={() => playUiTone("powerup", settings.volume, settings.sound)} />
-        <h1>Choose your next evolution</h1>
-      </section>
-      <button className="cta" onClick={() => setScreenWithNav("play")}>ENTER THE ARENA <ArrowRight size={20} /></button>
-      {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
-      <section className="profile-strip" style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
-        <button type="button" className="level-trigger" onClick={() => setRoadmapOpen(true)} aria-label="View rank roadmap">
-          <div className="level-icon rank-badge"><Crown size={20} /></div>
-          <div className="level-copy">
-            <div className="level-line"><span>LV {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? "MAX RANK" : `${progress.current} / ${progress.target} XP`}</small></div>
-            <div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div>
-          </div>
+        <p className="tagline"><i /><span>CHOOSE YOUR NEXT EVOLUTION</span><i /></p>
+        <button type="button" className="lineup" onClick={() => playUiTone("powerup", settings.volume, settings.sound)} aria-label="Activate the Omnitrix">
+          <span className="spot" aria-hidden="true" />
+          {shades.map((shade, index) => <span key={shade.name} className={`shade shade-${index}`} style={{ ["--glow" as string]: shade.glow }} aria-hidden="true"><img src={shade.src ?? ""} alt="" draggable={false} /></span>)}
+          <span className="floor" aria-hidden="true" />
         </button>
-        <div className="profile-stat" aria-label={`${profile.wins} wins`}><Trophy size={15} /><b>{profile.wins}</b></div>
-        <div className="profile-stat streak" aria-label={`${profile.streak} win streak`}><Flame size={15} /><b>{profile.streak}</b></div>
+        <div className="stat-row" aria-label="Your record">
+          <span className="stat-pill"><Trophy size={14} /><b>{profile.wins}</b><small>WINS</small></span>
+          <span className="stat-pill streak"><Flame size={14} /><b>{profile.streak}</b><small>STREAK</small></span>
+          <span className="stat-pill"><Grid2X2 size={14} /><b>{unlockedCount}</b><small>CARDS</small></span>
+        </div>
       </section>
-      <div className="hub-grid">
-        <button className="hub-tile hub-primary" style={{ ["--i" as string]: 0 }} onClick={() => { setMode("classic"); setScreenWithNav("play"); }}><span className="tile-symbol"><Swords /></span><b>Play vs AI</b><small>Classic duel</small></button>
-        <button className="hub-tile" style={{ ["--i" as string]: 1 }} onClick={() => { setMode("arena"); setScreenWithNav("play"); }}><span className="tile-symbol"><Layers3 /></span><b>Play Arena</b><small>Ranked run</small></button>
-        <button className="hub-tile" style={{ ["--i" as string]: 2 }} onClick={() => setScreenWithNav("online")}><span className="tile-symbol"><AudioLines /></span><b>Online duel</b><small>Private room</small></button>
-        <button className="hub-tile" style={{ ["--i" as string]: 3 }} onClick={() => setScreenWithNav("collection")}><span className="tile-symbol"><Grid2X2 /></span><b>Collection</b><small>{unlockedCount} / 52 unlocked</small></button>
+      {message && <div className="toast" role="status">{message}<button onClick={() => setMessage("")} aria-label="Dismiss">×</button></div>}
+      <div className="poster-rail">
+        {posters.map((poster) => <button key={poster.key} className={`poster poster-${poster.key}`} onClick={poster.go}>
+          <span className="poster-copy"><span className="poster-icon">{poster.icon}</span><b>{poster.title}</b><small>{poster.sub}</small></span>
+          <span className="poster-art">{poster.art && <img src={poster.art} alt="" draggable={false} />}</span>
+        </button>)}
       </div>
-      <section className="continue-bar" aria-label="Continue match">
-        <div className="continue-text"><small>{savedGame ? "SAVE FOUND" : "CONTINUE"}</small><b>{savedGame ? `${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards` : "No saved match"}</b></div>
-        <button className="continue-button" disabled={!savedGame} onClick={() => startGame(true)} aria-label={savedGame ? "Resume match" : "No match to resume"}><span className="continue-label">RESUME</span><ArrowRight size={16} /></button>
-      </section>
+      <nav className="quick-row" aria-label="Shortcuts">
+        <button type="button" className="quick" onClick={startTutorial} aria-label="How to play"><CircleHelp /><span>How to play</span></button>
+        <button type="button" className="quick" onClick={() => setHistoryOpen(true)} aria-haspopup="dialog" aria-label={`Match history, ${profile.history.length} saved`}><HistoryIcon /><span>History</span>{profile.history.length > 0 && <i className="icon-badge" aria-hidden="true">{profile.history.length > 99 ? "99+" : profile.history.length}</i>}</button>
+        <button type="button" className="quick" onClick={() => setRoadmapOpen(true)} aria-label="Rank roadmap"><Crown /><span>Ranks</span></button>
+        <button type="button" className="quick" onClick={() => setScreenWithNav("settings")} aria-label="Settings"><Settings2 /><span>Settings</span></button>
+      </nav>
+      {savedGame && <section className="continue-bar" aria-label="Continue match">
+        <div className="continue-text"><small>SAVE FOUND</small><b>{`${savedGame.mode === "classic" ? "Classic" : "Arena"} · Round ${savedGame.round} · ${savedGame.players[0].deck.length} cards`}</b></div>
+        <button className="continue-button" onClick={() => startGame(true)} aria-label="Resume match"><span className="continue-label">RESUME</span><ArrowRight size={16} /></button>
+      </section>}
       {historyOpen && <div className="modal-shade" role="presentation" onClick={() => setHistoryOpen(false)}><section className="modal sheet history-modal" role="dialog" aria-modal="true" aria-labelledby="history-title" onClick={(event) => event.stopPropagation()}>
         <div className="sheet-head"><span className="sheet-icon"><Trophy size={16} /></span><h3 id="history-title">Match history</h3><span className="sheet-meta">{gamesPlayed} played</span><button className="icon-button modal-close" onClick={() => setHistoryOpen(false)} aria-label="Close match history" autoFocus><X size={16} /></button></div>
         <div className="history-summary">
@@ -694,6 +708,7 @@ function App() {
     const classicLevels: Difficulty[] = ["easy", "medium", "hard"];
     const classicNote = (level: Difficulty) => level === "easy" ? "Random valid pick" : level === "medium" ? "Picks its strongest stat" : "Tactical heuristic";
     const nextCards = activeTier.level < 5 ? getNewlyUnlockedCards(activeTier.level + 1) : [];
+    const classicIndex = classicLevels.indexOf(classicDiff);
     return <main className="shell setup-page">{pageHeader("Choose your battle")}
       <div className="setup-col">
         <section className="mode-seg" aria-label="Game mode">
@@ -701,16 +716,16 @@ function App() {
           <button className={mode === "arena" ? "is-active" : ""} onClick={() => { setMode("arena"); setDifficulty(activeTier.difficulty); setPreviewTier(null); }}><span className="seg-icon"><Shield /></span><b>Arena</b><small>{perSide} cards · abilities</small></button>
         </section>
         {mode === "classic" ? <>
-          <section className="ladder ladder-3" aria-label="Opponent intelligence">{classicLevels.map((level, index) => <button key={level} className={`rung ${classicDiff === level ? "is-current" : ""}`} onClick={() => setDifficulty(level)}><span className="rung-num">{index + 1}</span></button>)}</section>
+          <section className="rank-path rank-path-3" style={{ ["--p" as string]: classicIndex / 2 }} aria-label="Opponent intelligence"><span className="rp-track" aria-hidden="true"><i /></span>{classicLevels.map((level, index) => <button key={level} className={`rp-node ${classicDiff === level ? "is-current" : index < classicIndex ? "is-done" : ""}`} onClick={() => setDifficulty(level)} aria-label={level}><span>{index + 1}</span></button>)}</section>
           <p className="tier-line"><b>{classicDiff}</b><span>{classicNote(classicDiff)}</span></p>
         </> : <>
-          <section className="ladder" aria-label="Arena rank">{LEVEL_TIERS.map((tier) => {
+          <section className="rank-path" style={{ ["--p" as string]: (activeTier.level - 1) / (LEVEL_TIERS.length - 1) }} aria-label="Arena rank"><span className="rp-track" aria-hidden="true"><i /></span>{LEVEL_TIERS.map((tier) => {
             const isCurrent = tier.level === activeTier.level;
             const isCompleted = tier.level < activeTier.level;
             const isLocked = tier.level > activeTier.level;
-            return <button key={tier.difficulty} type="button" className={`rung ${isCurrent ? "is-current" : ""} ${isCompleted ? "is-done" : ""} ${isLocked ? "is-locked" : ""} ${shownTier.level === tier.level ? "is-shown" : ""}`} style={{ ["--badge-color" as string]: tier.color }} aria-label={`${tier.difficultyLabel}${isLocked ? ", locked" : ""}`}
+            return <button key={tier.difficulty} type="button" className={`rp-node ${isCurrent ? "is-current" : ""} ${isCompleted ? "is-done" : ""} ${isLocked ? "is-locked" : ""} ${shownTier.level === tier.level ? "is-shown" : ""}`} style={{ ["--badge-color" as string]: tier.color }} aria-label={`${tier.difficultyLabel}${isLocked ? ", locked" : ""}`}
               onClick={() => { if (isCurrent) { setDifficulty(tier.difficulty); setPreviewTier(null); } else setPreviewTier(tier.level); }}>
-              <span className="rung-num">{isLocked ? <Lock size={14} /> : isCompleted ? <Check size={16} /> : tier.level}</span>
+              <span>{isLocked ? <Lock size={15} /> : isCompleted ? <Check size={18} /> : tier.level}</span>
             </button>;
           })}</section>
           <p className="tier-line"><b>{shownTier.difficultyLabel}</b><span>{Math.round(shownTier.cpuBestShare * 100)}% CPU best · {shownTier.powerTitle}</span></p>
@@ -734,7 +749,7 @@ function App() {
           </>}
         </section>
         {mode === "arena" && nextCards.length > 0 && <p className="next-line"><Sparkles size={14} /><b>LV {activeTier.level + 1}</b><span>{nextCards.map((card) => card.name).join(" · ")}</span></p>}
-        <div className="medal-stage" aria-hidden="true"><div className="medal" style={{ ["--badge-color" as string]: activeTier.color, ["--badge-glow" as string]: activeTier.glow }}><span className="medal-ring" />{mode === "arena" ? <Crown size={44} /> : <Swords size={44} />}<b>{mode === "arena" ? `LV ${activeTier.level}` : "CLASSIC"}</b></div></div>
+        <div className="medal-stage" aria-hidden="true"><div className="medal" style={{ ["--badge-color" as string]: activeTier.color }}><span className="medal-ring" />{mode === "arena" ? <Crown size={44} /> : <Swords size={44} />}<b>{mode === "arena" ? `LV ${activeTier.level}` : "CLASSIC"}</b><small>{mode === "arena" ? activeTier.name.toUpperCase() : "52 CARDS"}</small></div></div>
         <button className="button button-primary setup-start" onClick={() => startGame()}><Play size={16} fill="currentColor" /> {mode === "arena" && activeTier.masterControlUnlocked ? "MASTER DRAFT · PICK 3" : "START MATCH"} <ArrowRight size={17} /></button>
       </div>
     </main>;
@@ -755,21 +770,40 @@ function App() {
     setBackupNote(`Restored: Level ${restored.level} · ${restored.xp} XP`);
   };
   const settingsPage = () => {
-    const toggle = (key: "sound" | "commentary" | "reducedMotion") => setSettings((current) => ({ ...current, [key]: !current[key] }));
+    const toggle = (key: "sound" | "commentary") => setSettings((current) => ({ ...current, [key]: !current[key] }));
     return <main className="shell settings-page">{pageHeader("Settings")}
-      <div className="settings-list">
-        <div className="s-row"><span className="s-ico"><Volume2 size={17} /></span><b>Sound effects</b><Switch on={settings.sound} onClick={() => toggle("sound")} label="Sound effects" /></div>
-        <div className="s-row"><span className="s-ico"><Mic size={17} /></span><b>Commentary</b><Switch on={settings.commentary} onClick={() => toggle("commentary")} label="Commentary" /></div>
-        <div className="s-row"><span className="s-ico"><Activity size={17} /></span><b>Reduced motion</b><Switch on={settings.reducedMotion} onClick={() => toggle("reducedMotion")} label="Reduced motion" /></div>
-        <div className="s-row s-slider"><span className="s-ico"><Gauge size={17} /></span><b>Volume</b><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><em>{settings.volume}%</em><button className="mini-btn" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST</button></div>
-        <div className="s-row s-slider"><span className="s-ico"><Timer size={17} /></span><b>Round pause</b><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><em>{settings.roundPause}s</em></div>
-        <div className="s-row"><span className="s-ico"><BookOpen size={17} /></span><b>Tutorial</b><button className="mini-btn" onClick={startTutorial}>OPEN</button></div>
-        <div className="s-row"><span className="s-ico"><Download size={17} /></span><b>Install app</b>{install.installed ? <span className="status-pill">INSTALLED</span> : install.canInstall ? <button className="mini-btn" onClick={() => { void install.install(); }}>INSTALL</button> : <span className="status-pill">BROWSER MENU</span>}</div>
-        <div className="s-row"><span className="s-ico"><Wifi size={17} /></span><b>Connection</b><span className="status-pill">LOCAL</span></div>
-        <div className="s-row"><span className="s-ico"><ShieldCheck size={17} /></span><b>Privacy</b><span className="status-pill">DEVICE ONLY</span></div>
-        <div className="s-row s-backup"><span className="s-ico"><Save size={17} /></span><b>Backup progress</b><button type="button" className="mini-btn" onClick={copyBackup}>COPY</button><button type="button" className="mini-btn" onClick={restoreBackup} disabled={!backupText.trim()}>RESTORE</button>
-          <textarea value={backupText} onChange={(event) => { setBackupText(event.target.value); setBackupNote(""); }} placeholder="Backup code appears here. Paste to restore." rows={2} spellCheck={false} aria-label="Backup code" />
-          {backupNote && <small role="status">{backupNote}</small>}</div>
+      <div className="settings-body">
+        <section className="s-group" style={{ ["--rows" as string]: 3 }}>
+          <h2>AUDIO</h2>
+          <div className="s-card">
+            <div className="s-row"><span className="s-ico"><Volume2 size={17} /></span><b>Sound effects</b><Switch on={settings.sound} onClick={() => toggle("sound")} label="Sound effects" /></div>
+            <div className="s-row"><span className="s-ico"><Mic size={17} /></span><b>Commentary</b><Switch on={settings.commentary} onClick={() => toggle("commentary")} label="Commentary" /></div>
+            <div className="s-row s-slider"><span className="s-ico"><Gauge size={17} /></span><b>Volume</b><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><em>{settings.volume}%</em><button className="mini-btn" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST</button></div>
+          </div>
+        </section>
+        <section className="s-group" style={{ ["--rows" as string]: 2 }}>
+          <h2>GAMEPLAY</h2>
+          <div className="s-card">
+            <div className="s-row s-slider"><span className="s-ico"><Timer size={17} /></span><b>Round pause</b><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><em>{settings.roundPause}s</em></div>
+            <div className="s-row"><span className="s-ico"><BookOpen size={17} /></span><b>Tutorial</b><button className="mini-btn" onClick={startTutorial}>OPEN</button></div>
+          </div>
+        </section>
+        <section className="s-group" style={{ ["--rows" as string]: 3 }}>
+          <h2>DEVICE</h2>
+          <div className="s-card">
+            <div className="s-row"><span className="s-ico"><Download size={17} /></span><b>Install app</b>{install.installed ? <span className="status-pill">INSTALLED</span> : install.canInstall ? <button className="mini-btn" onClick={() => { void install.install(); }}>INSTALL</button> : <span className="status-pill">BROWSER MENU</span>}</div>
+            <div className="s-row"><span className="s-ico"><Wifi size={17} /></span><b>Connection</b><span className="status-pill">{offlineReady ? "OFFLINE READY" : "LOCAL"}</span></div>
+            <div className="s-row"><span className="s-ico"><ShieldCheck size={17} /></span><b>Privacy</b><span className="status-pill">DEVICE ONLY</span></div>
+          </div>
+        </section>
+        <section className="s-group" style={{ ["--rows" as string]: 2.3 }}>
+          <h2>BACKUP</h2>
+          <div className="s-card s-backup">
+            <div className="s-row"><span className="s-ico"><Save size={17} /></span><b>Backup progress</b><button type="button" className="mini-btn" onClick={copyBackup}>COPY</button><button type="button" className="mini-btn" onClick={restoreBackup} disabled={!backupText.trim()}>RESTORE</button></div>
+            <textarea value={backupText} onChange={(event) => { setBackupText(event.target.value); setBackupNote(""); }} placeholder="Backup code appears here. Paste to restore." spellCheck={false} aria-label="Backup code" />
+            <small role="status">{backupNote || "Level, XP and stats live on this device"}</small>
+          </div>
+        </section>
       </div>
       <p className="version-note">ALIEN ARENA · V0.1.0 · INDEPENDENT FAN CONCEPT</p>
     </main>;
@@ -795,36 +829,44 @@ function App() {
   const results = () => {
     const won = game?.winner === "player";
     const draw = game?.winner === "draw";
+    const outcomeKey = won ? "player" : draw ? "draw" : "opponent";
     const elapsed = game ? Math.max(0, Math.floor((Date.now() - game.startedAt) / 1000)) : 0;
     const duration = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
     const tier = getTier(profile.level);
     const progress = getXpProgress(profile.xp);
-    return <main className={`shell result-shell ${won ? "victory-shell" : ""}`} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
-      {won && <div className="victory-burst" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <span key={i} style={{ ["--i" as string]: i }} />)}</div>}
-      <div className="result-col result-top">
-        <div className={`result-emblem ${won ? "victory-emblem" : ""}`}>
+    const xp = game ? matchXp(outcomeKey, game.mode) : 0;
+    const radius = 46;
+    const circumference = 2 * Math.PI * radius;
+    return <main className={`shell result-shell ${won ? "is-win" : draw ? "is-draw" : "is-loss"}`} style={{ ["--badge-color" as string]: tier.color }}>
+      <section className="result-hero">
+        <div className="result-medal">
+          <span className="medal-rings" aria-hidden="true" />
           <img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} />
-          {won && <span className="victory-trophy" aria-hidden="true"><Trophy size={22} /></span>}
+          <span className="result-badge" aria-hidden="true">{won ? <Trophy size={20} /> : draw ? <Swords size={20} /> : <Shield size={20} />}</span>
         </div>
-        <p className="eyebrow">{game?.mode.toUpperCase()} · {won ? "CHAMPION" : "COMPLETE"}</p>
-        <h1>{won ? "Victory Achieved" : draw ? "Stalemate" : "Defeated"}</h1>
+        <p className="result-kicker"><i /><span>{game?.mode.toUpperCase()} · {won ? "CHAMPION" : draw ? "STANDOFF" : "REMATCH AWAITS"}</span><i /></p>
+        <h1>{won ? "Victory" : draw ? "Stalemate" : "Defeat"}</h1>
         <p className="result-subtitle">{won ? "Total tactical dominance." : draw ? "No victor this time." : "Recalibrate and return."}</p>
-      </div>
-      <div className="result-col result-bottom">
-        <div className="victory-banner">
-          <div className="victory-banner-top"><span className="victory-pill"><Sparkles size={13} /> {game && game.mode === "arena" ? `+${matchXp(won ? "player" : draw ? "draw" : "opponent", "arena")} XP` : "PRACTICE"}</span><span className="victory-pill streak"><Flame size={13} /> {profile.streak} STREAK</span></div>
-          <div className="victory-xp"><div className="victory-xp-meta"><span>LV {tier.level} · {tier.name.toUpperCase()}</span><small>{progress.isMax ? "MAX RANK" : `${progress.current} / ${progress.target} XP`}</small></div><div className="xp-track"><i style={{ width: `${progress.percent}%` }} /></div></div>
+      </section>
+      <section className="reward-panel">
+        <div className="xp-ring" role="img" aria-label={`${xp} XP earned`}>
+          <svg viewBox="0 0 110 110" aria-hidden="true"><circle className="ring-bg" cx="55" cy="55" r={radius} /><circle className="ring-fg" cx="55" cy="55" r={radius} strokeDasharray={`${(circumference * progress.percent) / 100} ${circumference}`} transform="rotate(-90 55 55)" /></svg>
+          <div><b>+{xp}</b><small>XP</small></div>
         </div>
-        <div className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>TIME</span><b>{duration}</b></div><div><span>CARDS</span><b>{game?.players[0].deck.length ?? 0}</b></div><div><span>XP</span><b>+{game ? matchXp(won ? "player" : draw ? "draw" : "opponent", game.mode) : 0}</b></div><div><span>STREAK</span><b>{profile.streak}</b></div></div>
-        <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>HUB <ArrowRight size={15} /></button></div>
-      </div>
+        <div className="reward-copy">
+          <b>LV {tier.level} · {tier.name.toUpperCase()}</b>
+          <span>{progress.isMax ? "MAX RANK" : `${progress.current} / ${progress.target} XP`}</span>
+          <span className="reward-chip"><Flame size={13} /> {profile.streak} WIN STREAK</span>
+        </div>
+      </section>
+      <section className="result-stats"><div><span>ROUNDS</span><b>{game ? game.round - 1 : 0}</b></div><div><span>TIME</span><b>{duration}</b></div><div><span>CARDS</span><b>{game?.players[0].deck.length ?? 0}</b></div></section>
+      <div className="result-actions"><button className="button button-primary" onClick={() => startGame()}><RotateCcw size={16} /> REMATCH</button><button className="button button-secondary" onClick={() => setScreenWithNav("home")}>HUB <ArrowRight size={15} /></button></div>
     </main>;
   };
 
-  if (settings.reducedMotion) document.documentElement.classList.add("reduced-motion"); else document.documentElement.classList.remove("reduced-motion");
   const catalogErrors = validateCatalog();
   return <div className="app-root">
-    <Ambient />
+    <div className="backdrop" aria-hidden="true" />
     {screen === "home" && home()}
     {screen === "play" && playSetup()}
     {screen === "battle" && battle()}
@@ -835,19 +877,41 @@ function App() {
     {screen === "results" && results()}
     {roadmapOpen && <div className="modal-shade" role="presentation" onClick={() => setRoadmapOpen(false)}>
       <section className="modal sheet roadmap-modal" role="dialog" aria-modal="true" aria-labelledby="roadmap-title" onClick={(event) => event.stopPropagation()}>
-        <div className="sheet-head"><span className="sheet-icon"><Crown size={16} /></span><h3 id="roadmap-title">Rank roadmap</h3><span className="sheet-meta">{profile.xp} XP</span><button className="icon-button modal-close" onClick={() => setRoadmapOpen(false)} aria-label="Close roadmap" autoFocus><X size={16} /></button></div>
-        <div className="roadmap-list">
-          {LEVEL_TIERS.map((tier) => {
-            const reached = profile.level >= tier.level;
-            const current = profile.level === tier.level;
-            const replay = reached && tier.level > 1;
-            return <div key={tier.level} className={`roadmap-tier ${current ? "is-current" : reached ? "is-reached" : "is-locked"} ${replay ? "is-replay" : ""}`.trim()} {...(replay ? { role: "button", tabIndex: 0, title: "Replay rank-up", onClick: () => setRankUpTier(tier), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setRankUpTier(tier); } } } : {})} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow }}>
-              <div className="roadmap-badge"><Crown size={14} /><span>L{tier.level}</span></div>
-              <div className="roadmap-copy"><b>{tier.name}</b><small>{tier.minXp}+ XP · {tier.unlockedCards} cards · {tier.difficultyLabel}</small></div>
-              <span className="roadmap-status">{current ? "ACTIVE" : reached ? <Check size={16} /> : <Lock size={14} />}</span>
-            </div>;
-          })}
-        </div>
+        <div className="sheet-head"><span className="sheet-icon"><Crown size={16} /></span><h3 id="roadmap-title">Rank journey</h3><span className="sheet-meta">{profile.xp} XP</span><button className="icon-button modal-close" onClick={() => setRoadmapOpen(false)} aria-label="Close roadmap" autoFocus><X size={16} /></button></div>
+        {(() => {
+          // Five equal rows, level 5 at the top. The rail on the left snakes between the level badges and fills with gold as you climb.
+          const rows = [...LEVEL_TIERS].reverse();
+          const railPoints = rows.map((_, i) => [i % 2 === 0 ? 36 : 64, 50 + i * 100]).reverse();
+          const rail = railPoints.map(([x, y], i) => {
+            if (i === 0) return `M${x} ${y}`;
+            const [px, py] = railPoints[i - 1];
+            const mid = (py + y) / 2;
+            return `C${px} ${mid} ${x} ${mid} ${x} ${y}`;
+          }).join(" ");
+          const xp = getXpProgress(profile.xp);
+          const travelled = Math.min(1, (profile.level - 1 + (xp.isMax ? 0 : xp.percent / 100)) / (LEVEL_TIERS.length - 1));
+          return <div className="journey">
+            <svg className="journey-rail" viewBox="0 0 100 500" preserveAspectRatio="none" aria-hidden="true">
+              <path d={rail} className="rail-base" />
+              {travelled > 0 && <path d={rail} className="rail-done" pathLength={100} strokeDasharray={`${travelled * 100} 200`} />}
+            </svg>
+            {rows.map((tier, index) => {
+              const reached = profile.level >= tier.level;
+              const current = profile.level === tier.level;
+              const replay = reached && tier.level > 1;
+              return <div key={tier.level} className={`journey-row ${current ? "is-current" : reached ? "is-reached" : "is-locked"} ${replay ? "is-replay" : ""}`.trim()} style={{ ["--badge-color" as string]: tier.color, ["--badge-glow" as string]: tier.glow, ["--dx" as string]: index % 2 === 0 ? "-1.1rem" : "1.1rem" }}
+                {...(replay ? { role: "button", tabIndex: 0, title: "Replay rank-up", onClick: () => setRankUpTier(tier), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setRankUpTier(tier); } } } : {})}>
+                <span className="j-node">{reached ? <Crown size={22} /> : <Lock size={19} />}<em>{tier.level}</em></span>
+                <span className="j-copy">
+                  <b>{tier.name}</b>
+                  <small>{tier.minXp} XP · {tier.unlockedCards} cards</small>
+                  {current && !xp.isMax && <span className="j-bar"><span className="j-track"><i style={{ width: `${xp.percent}%` }} /></span><em>{xp.current} / {xp.target}</em></span>}
+                </span>
+                <span className="j-status">{current ? "ACTIVE" : reached ? <Check size={18} /> : <Lock size={15} />}</span>
+              </div>;
+            })}
+          </div>;
+        })()}
       </section>
     </div>}
 

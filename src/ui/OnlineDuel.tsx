@@ -58,7 +58,7 @@ export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }
       <section className="battle-arena">
         {done
           ? <div className="online-end">
-            <div className={`result-emblem ${view.winner === "you" ? "victory-emblem" : ""}`}><img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div>
+            <div className={`result-medal ${view.winner === "you" ? "is-win" : ""}`}><span className="medal-rings" /><img className="result-logo" src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div>
             <h2>{view.winner === "you" ? "Victory Achieved" : view.winner === "draw" ? "Stalemate" : "Defeated"}</h2>
             {banner && <p>{banner}</p>}
             {state.notice && <p>{state.notice}</p>}
@@ -80,23 +80,24 @@ export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }
   const busy = state.phase === "connecting";
   const copy = () => navigator.clipboard?.writeText(state.code).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   return <main className="shell online-page">
-    <header className="bar"><button className="icon-button" onClick={exit} aria-label="Back to hub"><ArrowLeft size={18} /></button><h1>Online duel</h1><div className="bar-right"><span className="count-chip"><i className="online-dot" aria-hidden="true" />{waiting ? "ROOM LIVE" : "PRIVATE"}</span></div></header>
-    <div className="online-stage" aria-hidden="true"><span className="logo-halo" /><img src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></div>
-    <section className="online-panel">
+    <header className="bar"><button className="icon-button" onClick={exit} aria-label="Back to hub"><ArrowLeft size={18} /></button><h1>Online duel</h1><div className="bar-right"><span className="count-chip"><i className="online-dot" aria-hidden="true" />{waiting ? "LIVE" : "PRIVATE"}</span></div></header>
+    <section className="online-hero" aria-hidden="true"><span className="plate" /><img src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></section>
+    <p className="tagline"><i /><span>{waiting ? "WAITING FOR YOUR RIVAL" : "FACE A FRIEND, LIVE"}</span><i /></p>
+    <section className="online-card">
       {state.notice && <div className="connection-alert"><Info size={16} /><span>{state.notice}</span></div>}
-      {waiting ? <div className="online-actions">
-        <p className="eyebrow">SHARE THIS CODE</p>
+      {waiting ? <>
+        <p className="field-label">SHARE THIS ROOM CODE</p>
         <div className="room-code" aria-label="Room code">{state.code}</div>
         <button className="button button-primary" onClick={copy}><Copy size={15} /> {copied ? "COPIED" : "COPY CODE"}</button>
         <button className="button button-quiet" onClick={() => { leave(); }}>CANCEL ROOM</button>
-      </div> : <>
-        <label className="form-label">CALLSIGN<input value={name} maxLength={20} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
+      </> : <>
+        <label className="field"><span className="field-label">YOUR CALLSIGN</span><input value={name} maxLength={20} onChange={(event) => setName(event.target.value)} placeholder="Enter a name" /></label>
         <button className="button button-primary" disabled={busy} onClick={() => { remember(); create(name); }}><Zap size={16} /> {busy ? "CONNECTING" : "CREATE ROOM"}</button>
-        <div className="separator"><span>OR JOIN</span></div>
-        <label className="form-label">ROOM CODE<input value={code} maxLength={6} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="A7K2QF" /></label>
+        <div className="separator"><span>OR JOIN A ROOM</span></div>
+        <label className="field"><span className="field-label">ROOM CODE</span><input className="code-input" value={code} maxLength={6} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="A7K2QF" /></label>
         <button className="button button-secondary" disabled={busy || !ROOM_CODE_PATTERN.test(code)} onClick={() => { remember(); join(code, name); }}><ArrowRight size={15} /> JOIN ROOM</button>
       </>}
-      <p className="online-footnote"><ShieldCheck size={14} /><span>Private rooms · server-verified rounds</span></p>
     </section>
+    <p className="online-footnote"><ShieldCheck size={14} /><span>Private rooms · server-verified rounds</span></p>
   </main>;
 }
