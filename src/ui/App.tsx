@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowRight, AudioLines, BookOpen, Check, CircleHelp, Crown, Download, Eye, Flame, Gamepad2, Gauge, Grid2X2, Heart, Layers3, Lock, Mic, Play,
-  History as HistoryIcon, RotateCcw, Save, Settings2, Shield, ShieldCheck, Sparkles, Swords, Timer, Trophy, Volume2, Wifi, X,
+  History as HistoryIcon, RectangleHorizontal, RotateCcw, Save, Settings2, Shield, ShieldCheck, Sparkles, Swords, Timer, Trophy, Volume2, Wifi, X,
 } from "lucide-react";
 import { playUiTone } from "../audio/synth";
 import { BattleCard, DuelStage, EnergyPips, type StatTone } from "./BattleCard";
@@ -28,7 +28,7 @@ import { clearGame, loadGame, saveGame } from "../game/storage";
 
 type Screen = "home" | "play" | "battle" | "collection" | "online" | "settings" | "results" | "tutorial";
 type Profile = { xp: number; level: number; wins: number; losses: number; draws: number; streak: number; lastReward: string; history: string[] };
-type Settings = { sound: boolean; commentary: boolean; volume: number; roundPause: number };
+type Settings = { landscape: boolean; sound: boolean; commentary: boolean; volume: number; roundPause: number };
 const DEFAULT_PROFILE: Profile = { xp: 0, level: 1, wins: 0, losses: 0, draws: 0, streak: 0, lastReward: "", history: [] };
 const profileKey = "alien-arena-profile";
 const settingsKey = "alien-arena-settings";
@@ -74,8 +74,8 @@ function readProfile(): Profile {
   } catch { return DEFAULT_PROFILE; }
 }
 function readSettings(): Settings {
-  try { return { sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
-  catch { return { sound: true, commentary: true, volume: 35, roundPause: 4 }; }
+  try { return { landscape: false, sound: true, commentary: true, volume: 35, roundPause: 4, ...JSON.parse(localStorage.getItem(settingsKey) ?? "{}") }; }
+  catch { return { landscape: false, sound: true, commentary: true, volume: 35, roundPause: 4 }; }
 }
 // Collection tile. Battles use BattleCard instead.
 function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
@@ -153,6 +153,58 @@ function App() {
   useEffect(() => {
     try { sessionStorage.setItem(screenKey, screen === "results" ? "home" : screen); } catch { /* storage unavailable */ }
   }, [screen]);
+  // Landscape view. First choice: ask the phone to go fullscreen and lock to landscape (works in Chrome on Android and in the
+  // installed app). Where the browser refuses (iPhone, desktop), the game rotates itself while the phone is held upright.
+  const [rotateFallback, setRotateFallback] = useState(settings.landscape);
+  useEffect(() => {
+    const root = document.documentElement;
+    const apply = () => root.classList.toggle("force-landscape", settings.landscape && rotateFallback && window.innerHeight > window.innerWidth);
+    apply();
+    window.addEventListener("resize", apply);
+    window.addEventListener("orientationchange", apply);
+    return () => { window.removeEventListener("resize", apply); window.removeEventListener("orientationchange", apply); root.classList.remove("force-landscape"); };
+  }, [settings.landscape, rotateFallback]);
+  const changeLandscape = async (on: boolean) => {
+    type Lockable = ScreenOrientation & { lock?: (orientation: string) => Promise<void>; unlock?: () => void };
+    setSettings((current) => ({ ...current, landscape: on }));
+    const orientation = window.screen?.orientation as Lockable | undefined;
+    if (on) {
+      setRotateFallback(true); // turn sideways straight away; undone below if the phone really locks to landscape
+      try {
+        if (!document.fullscreenElement) {
+          await Promise.race([document.documentElement.requestFullscreen(), new Promise<void>((resolve) => window.setTimeout(resolve, 900))]);
+        }
+      } catch { /* fullscreen not allowed here */ }
+      try {
+        if (!orientation?.lock) throw new Error("no lock");
+        await orientation.lock("landscape");
+        setRotateFallback(false);
+      } catch { setRotateFallback(true); }
+    } else {
+      try { orientation?.unlock?.(); } catch { /* nothing to unlock */ }
+      try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* already out */ }
+      setRotateFallback(false);
+    }
+  };
+  // Black-screen safeguards. 1) After the phone returns from the background, force the browser to repaint the page.
+  useEffect(() => {
+    const repaint = () => {
+      if (document.visibilityState !== "visible") return;
+      const el = document.getElementById("root");
+      if (!el) return;
+      el.style.opacity = "0.999";
+      window.requestAnimationFrame(() => { el.style.opacity = ""; });
+    };
+    document.addEventListener("visibilitychange", repaint);
+    window.addEventListener("pageshow", repaint);
+    return () => { document.removeEventListener("visibilitychange", repaint); window.removeEventListener("pageshow", repaint); };
+  }, []);
+  // 2) The battle screen needs a match. If it has none for a few seconds (a failed restore), go back to the hub instead of waiting forever.
+  useEffect(() => {
+    if (screen !== "battle" || game) return;
+    const timer = window.setTimeout(() => { setSavedGame(null); setScreen("home"); }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [screen, game]);
   useEffect(() => {
     loadGame().then((save) => {
       const playable = save?.status === "playing" ? save : null;
@@ -162,7 +214,10 @@ function App() {
         restoreBattle.current = false;
         if (playable) beginGame(playable); else setScreen("home");
       }
-    }).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not read the saved match."));
+    }).catch((error: unknown) => {
+      setMessage(error instanceof Error ? error.message : "Could not read the saved match.");
+      if (restoreBattle.current) { restoreBattle.current = false; setScreen("home"); }
+    });
   }, []);
   useEffect(() => {
     if (!historyOpen) return;
@@ -523,11 +578,6 @@ function App() {
     const claimedToday = profile.lastReward === new Date().toISOString().slice(0, 10);
     const gamesPlayed = profile.wins + profile.losses + profile.draws;
     const art = (name: string) => { const card = cards.find((item) => item.name === name); return card ? getArtworkUrl(card) : null; };
-    // Alien shadows for the hero: dark silhouettes with a coloured rim light, tallest in the middle.
-    const shades = [
-      { name: "Ripjaws", glow: "#3aa0ff" }, { name: "Heatblast", glow: "#ff7a1a" }, { name: "Four Arms", glow: "#ff3b4a" },
-      { name: "Diamondhead", glow: "#34e0a0" }, { name: "XLR8", glow: "#9b73ff" },
-    ].map((shade) => ({ ...shade, src: art(shade.name) })).filter((shade) => shade.src);
     const posters = [
       { key: "ai", title: "Play vs AI", sub: "Classic duel", icon: <Swords size={16} />, art: art("Heatblast"), go: () => { setMode("classic"); setScreenWithNav("play"); } },
       { key: "arena", title: "Play Arena", sub: "Ranked run", icon: <Layers3 size={16} />, art: art("Diamondhead"), go: () => { setMode("arena"); setScreenWithNav("play"); } },
@@ -539,11 +589,6 @@ function App() {
         onRank={() => setRoadmapOpen(true)} onGift={claimDaily} />
       <section className="hero">
         <p className="tagline"><i /><span>CHOOSE YOUR NEXT EVOLUTION</span><i /></p>
-        <button type="button" className="lineup" onClick={() => playUiTone("powerup", settings.volume, settings.sound)} aria-label="Activate the Omnitrix">
-          <span className="spot" aria-hidden="true" />
-          {shades.map((shade, index) => <span key={shade.name} className={`shade shade-${index}`} style={{ ["--glow" as string]: shade.glow }} aria-hidden="true"><img src={shade.src ?? ""} alt="" draggable={false} /></span>)}
-          <span className="floor" aria-hidden="true" />
-        </button>
         <div className="stat-row" aria-label="Your record">
           <span className="stat-pill"><Trophy size={14} /><b>{profile.wins}</b><small>WINS</small></span>
           <span className="stat-pill streak"><Flame size={14} /><b>{profile.streak}</b><small>STREAK</small></span>
@@ -595,7 +640,7 @@ function App() {
   };
 
   const battle = () => {
-    if (!game) return <main className="shell"><p className="eyebrow loading-note">LOADING MATCH…</p></main>;
+    if (!game) return <main className="shell"><p className="loading-note">RESUMING YOUR MATCH…</p></main>;
     const [player, opponent] = game.players;
     const playerCard = revealed && revealedCards ? revealedCards.player : player.deck[0] ? getCard(player.deck[0].cardId) : null;
     // The rival card is hidden until revealed, unless Omnitrix Scan (Level 4+) is active for this round.
@@ -781,10 +826,11 @@ function App() {
             <div className="s-row s-slider"><span className="s-ico"><Gauge size={17} /></span><b>Volume</b><input type="range" min="0" max="100" value={settings.volume} onChange={(event) => setSettings((current) => ({ ...current, volume: Number(event.target.value) }))} aria-label="Effects volume" /><em>{settings.volume}%</em><button className="mini-btn" disabled={!settings.sound || settings.volume === 0} onClick={() => playUiTone("reveal", settings.volume, settings.sound)}>TEST</button></div>
           </div>
         </section>
-        <section className="s-group" style={{ ["--rows" as string]: 2 }}>
+        <section className="s-group" style={{ ["--rows" as string]: 3 }}>
           <h2>GAMEPLAY</h2>
           <div className="s-card">
             <div className="s-row s-slider"><span className="s-ico"><Timer size={17} /></span><b>Round pause</b><input type="range" min="1" max="10" step="1" value={settings.roundPause} onChange={(event) => setSettings((current) => ({ ...current, roundPause: Number(event.target.value) }))} aria-label="Round pause in seconds" /><em>{settings.roundPause}s</em></div>
+            <div className="s-row"><span className="s-ico"><RectangleHorizontal size={17} /></span><b>Landscape view</b><Switch on={settings.landscape} onClick={() => { void changeLandscape(!settings.landscape); }} label="Landscape view" /></div>
             <div className="s-row"><span className="s-ico"><BookOpen size={17} /></span><b>Tutorial</b><button className="mini-btn" onClick={startTutorial}>OPEN</button></div>
           </div>
         </section>

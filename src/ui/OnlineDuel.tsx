@@ -81,7 +81,6 @@ export function OnlineDuel({ onBack, roundPause = 4, sound = true, volume = 35 }
   const copy = () => navigator.clipboard?.writeText(state.code).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   return <main className="shell online-page">
     <header className="bar"><button className="icon-button" onClick={exit} aria-label="Back to hub"><ArrowLeft size={18} /></button><h1>Online duel</h1><div className="bar-right"><span className="count-chip"><i className="online-dot" aria-hidden="true" />{waiting ? "LIVE" : "PRIVATE"}</span></div></header>
-    <section className="online-hero" aria-hidden="true"><span className="plate" /><img src={`${import.meta.env.BASE_URL}omnitrix-logo.png`} alt="" draggable={false} /></section>
     <p className="tagline"><i /><span>{waiting ? "WAITING FOR YOUR RIVAL" : "FACE A FRIEND, LIVE"}</span><i /></p>
     <section className="online-card">
       {state.notice && <div className="connection-alert"><Info size={16} /><span>{state.notice}</span></div>}

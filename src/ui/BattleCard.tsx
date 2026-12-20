@@ -63,8 +63,10 @@ export function DuelStage({ mine, rival, revealed, caption }: { mine: ReactNode;
     touch.current = null;
     if (!start) return;
     const end = event.changedTouches[0];
-    const dx = end.clientX - start.x;
-    const dy = end.clientY - start.y;
+    // When the game is turned sideways by the landscape option, a visual swipe runs along the other screen axis.
+    const turned = document.documentElement.classList.contains("force-landscape");
+    const dx = turned ? end.clientY - start.y : end.clientX - start.x;
+    const dy = turned ? -(end.clientX - start.x) : end.clientY - start.y;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setView(dx < 0 ? "rival" : "mine");
   };
   return <div className="duel-stage" data-view={view} data-revealed={hasRival}>
