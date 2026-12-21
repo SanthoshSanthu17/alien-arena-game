@@ -20,7 +20,11 @@ const server = createServer((request, response) => {
   if (path === "/health") { response.writeHead(200, { "content-type": "text/plain" }); response.end("ok"); return; }
   let file = join(DIST, normalize(path));
   if (!file.startsWith(DIST)) { response.writeHead(403); response.end(); return; }
-  if (!existsSync(file) || !statSync(file).isFile()) file = join(DIST, "index.html");
+  if (!existsSync(file) || !statSync(file).isFile()) {
+    // A missing script or image must be a real 404. Answering with index.html leaves the browser with a black screen.
+    if (extname(path) && extname(path) !== ".html") { response.writeHead(404, { "cache-control": "no-store" }); response.end(); return; }
+    file = join(DIST, "index.html");
+  }
   if (!existsSync(file)) { response.writeHead(404); response.end("Build the client first: npm run build"); return; }
   const cacheable = file.includes(`${join(DIST, "assets")}`);
   response.writeHead(200, {
