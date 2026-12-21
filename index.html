@@ -14,25 +14,26 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot" style="padding:40vh 24px 0;color:#e8c56b;font:16px/1.6 sans-serif;text-align:center;white-space:pre-line">Loading Alien Arena…</div></div>
     <script>
-      // If the game cannot start, say why on screen instead of staying black.
+      // Never leave the player on a black screen: if the game has not started in 20 seconds, say so and offer a reload.
       (function () {
         var errors = [];
-        function show() {
-          var root = document.getElementById("root");
-          if (!root || root.childElementCount) return;
-          var box = document.createElement("pre");
-          box.style.cssText = "margin:0;padding:24px;color:#e8f5e9;background:#06080b;font:14px/1.5 monospace;white-space:pre-wrap;word-break:break-all";
-          box.textContent = "Alien Arena could not start.\n\n" + (errors.join("\n") || "No error reported. The game script may still be loading.");
-          root.appendChild(box);
-        }
         window.addEventListener("error", function (event) {
           var target = event.target;
           errors.push(target && target !== window ? "Failed to load: " + (target.src || target.href) : String(event.message));
         }, true);
         window.addEventListener("unhandledrejection", function (event) { errors.push(String(event.reason)); });
-        window.addEventListener("load", function () { setTimeout(show, 6000); });
+        setTimeout(function () {
+          var box = document.getElementById("boot");
+          if (!box) return;
+          box.textContent = "Still loading. A slow connection can take a few minutes.\n" + errors.join("\n") + "\n";
+          var button = document.createElement("button");
+          button.textContent = "Reload";
+          button.style.cssText = "margin-top:16px;padding:10px 24px";
+          button.onclick = function () { location.reload(); };
+          box.appendChild(button);
+        }, 20000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
